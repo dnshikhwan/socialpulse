@@ -95,4 +95,5 @@ Repo: `dnshikhwan/socialpulse`. The **`dev-workflow` skill** automates the steps
 4. Run `ruff` + `pytest` (and `dbt build` / `terraform validate` when touched).
 5. Push and open the PR per the format above.
 6. **Stopping mid-issue?** Leave a hand-off comment on the issue: what's done, what's next, any surprises. The next session (any tool) reads the issue + its comments first.
+7. **Finishing an issue?** Teach the human what was built and why (this is a resume project) — follow "Teach-back" in the `dev-workflow` skill.
 - CI must pass before merging.
