@@ -85,7 +85,8 @@ docker compose up -d        # full local stack
 |---|---|
 | `PROJECT_BLUEPRINT.md` | Architecture, decisions, roadmap, risks |
 | `AGENTS.md` / `CLAUDE.md` | Instructions for AI coding agents working on this repo |
-| `docs/PROGRESS.md` | Development progress log |
+| `.github/` | Issue (plan) and PR templates |
+| `.agents/skills/dev-workflow/` | Issue → branch → PR workflow skill (Antigravity + Claude Code via `.claude/skills/` stub) |
 
 ## Author
 
