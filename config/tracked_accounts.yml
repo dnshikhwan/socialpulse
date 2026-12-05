@@ -1,0 +1,14 @@
+# Creators tracked by SocialPulse AI. Each needs a unique slug and at least one platform:
+# youtube_handle, youtube_channel_id or bluesky_handle.
+creators:
+  - slug: mrbeast
+    display_name: MrBeast
+    youtube_handle: "@MrBeast"
+    youtube_channel_id: # filled in by plan(4) after verification
+    bluesky_handle: # filled in by plan(8) after verification
+
+  - slug: ishowspeed
+    display_name: IShowSpeed
+    youtube_handle: "@IShowSpeed"
+    youtube_channel_id: # filled in by plan(4) after verification
+    bluesky_handle: # filled in by plan(8) after verification
