@@ -1,0 +1,49 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*-key.json
+*credentials*.json
+service-account*.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Local data & warehouse files
+data/
+*.duckdb
+*.duckdb.wal
+
+# dbt
+warehouse/dbt_socialpulse/target/
+warehouse/dbt_socialpulse/dbt_packages/
+warehouse/dbt_socialpulse/logs/
+
+# Dagster
+.dagster_home/
+tmp*/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl.bak
+crash.log
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
