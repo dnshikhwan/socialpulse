@@ -22,15 +22,18 @@ An end-to-end **Data Engineering + AI + DevOps** project: daily ingestion → Pa
 
 ```mermaid
 flowchart LR
-    YT[YouTube API] & BS[Bluesky API] --> POL[Polars ingestion]
-    POL --> GCS[(GCS Parquet lake<br/>Bronze)]
-    GCS --> DBT[dbt + DuckDB<br/>Silver → Gold + tests]
-    GCS --> AI[Gemini enricher]
-    AI --> PG[(Postgres + pgvector)]
-    DBT --> APP[Streamlit app]
+    YT["YouTube API"] --> POL["Polars ingestion"]
+    BS["Bluesky API"] --> POL
+    POL --> GCS[("GCS Parquet lake - Bronze")]
+    GCS --> DBT["dbt + DuckDB - Silver to Gold + tests"]
+    GCS --> AI["Gemini enricher"]
+    AI --> PG[("Postgres + pgvector")]
+    DBT --> APP["Streamlit app"]
     PG --> APP
-    DAG[Dagster] -.orchestrates.-> POL & DBT & AI
-    DAG --> DC[Discord alerts]
+    DAG["Dagster"] -.-> POL
+    DAG -.-> DBT
+    DAG -.-> AI
+    DAG --> DC["Discord alerts"]
 ```
 
 The full design, decision log, and trade-offs are in **[PROJECT_BLUEPRINT.md](PROJECT_BLUEPRINT.md)**.
