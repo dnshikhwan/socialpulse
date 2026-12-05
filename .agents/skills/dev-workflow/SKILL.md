@@ -42,6 +42,21 @@ Parse the first word of the arguments as the subcommand. If none is given, check
 7. `gh pr create --base develop --title "<title>" --body-file <tmpfile>`.
 8. Tick completed tasks in the issue body (`gh issue view <n> --json body` → edit → `gh issue edit <n> --body-file …`).
 9. Report the PR URL. **Never merge** — the user reviews and merges.
+10. Teach the issue — see "Teach-back" below. The issue is not finished until this is done.
+
+## Teach-back (after every issue)
+
+This is a resume project: the user must be able to explain and defend everything in it in an interview. After opening the PR, teach what was built, in the chat. Assume the user is learning these tools, and define jargon the first time you use it.
+
+1. **Big picture:** the problem this issue solved and where it fits in the pipeline.
+2. **Walkthrough:** the important files in reading order, with `file:line` references. Explain what the code does and why, not every line.
+3. **Concepts:** the 3–5 ideas or tools introduced, each in plain English with an example from this diff.
+4. **Decisions:** why this approach, which alternative was realistic, and the trade-off. Say so honestly if a choice was just a default.
+5. **Try it:** 2–3 commands or small experiments the user can run, including one that breaks something on purpose, with what to expect.
+6. **Interview practice:** 3 likely questions about this work. Ask them and wait for the user's answers before giving model answers, then correct gaps.
+7. **Resume line:** one bullet describing the work, claiming only what is actually built and verified.
+
+Keep it focused on this issue — about a 10-minute read.
 
 ## `new-issue`
 
