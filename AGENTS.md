@@ -64,7 +64,7 @@ The dev machine is **Windows**; the server is **Linux**. Write cross-platform Py
 
 ## Development workflow
 
-Repo: `dnshikhwan/socialpulse`. Claude Code users can run `/dev-workflow` to automate the steps below; other agents follow them manually.
+Repo: `dnshikhwan/socialpulse`. The **`dev-workflow` skill** automates the steps below in both tools: shared instructions in `.agents/skills/dev-workflow/SKILL.md` (read directly by Antigravity), with a stub in `.claude/skills/dev-workflow/` for Claude Code (`/dev-workflow start <n> | pr | new-issue`).
 
 ### Branches
 - `main` — released/deployed code only. Updated once per phase via a release PR from `develop`.
@@ -74,7 +74,8 @@ Repo: `dnshikhwan/socialpulse`. Claude Code users can run `/dev-workflow` to aut
 
 ### Issues (plans)
 - One issue per plan, ~1 day of work, created from the **Implementation plan** template.
-- Title: short imperative summary, no prefixes — e.g. `Build YouTube extractor with comment sampling`.
+- Title: `plan(N)- <short imperative summary>` — e.g. `plan(3)- Build YouTube extractor with comment sampling`. `N` is a plan number running 1, 2, 3… across the whole project (independent of phase and of the GitHub issue #). Non-plan issues (bugs, chores found later) use a plain title.
+- Branch and PR names use the **GitHub issue #**, not the plan number (e.g. plan(3) might be issue #5 → `feat/5-youtube-extractor`).
 - Labels: exactly one phase (`phase-1`…`phase-4`) + one type (`type:feature`, `type:infra`, `type:docs`, `type:bug`, `type:chore`); add `blocked` when waiting on another issue or external setup.
 - Milestone: the phase, e.g. `Phase 1 - Ingestion & Warehouse`.
 - Dependencies: write `Depends on #N` in the body.

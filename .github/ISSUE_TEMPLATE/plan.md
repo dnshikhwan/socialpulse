@@ -1,11 +1,11 @@
 ---
 name: Implementation plan
 about: One plan ≈ one day of work. The issue body is the spec for the implementing session.
-title: ""
+title: "plan(N)- "
 labels: []
 ---
 
-<!-- Title: short imperative summary, no prefixes. Add one phase-N label, one type:* label, and the phase milestone. -->
+<!-- Title: plan(N)- <short imperative summary>, N = next plan number across the project. Add one phase-N label, one type:* label, and the phase milestone. -->
 
 ## Goal
 <!-- One or two sentences: what this delivers and why it matters. -->
