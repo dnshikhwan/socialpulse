@@ -1,7 +1,29 @@
 # SocialPulse AI — Automated Social Media Analytics & AI Growth Platform
 
-> **Target Roles:** Junior Data Engineer · Analytics Engineer · AI Data Engineer · Junior DevOps / Platform Engineer  
-> **Core Idea:** An end-to-end **Data Engineering + AI + DevOps** platform that pulls live social media statistics and audience comments every day (**YouTube + Bluesky**, 100% free official APIs), turns them into clean historical analytics, and powers an **AI Growth Copilot + Automated Alerts** inside a sleek web dashboard you can demo on LinkedIn.
+> **Target Roles:** Junior Data Engineer · Analytics Engineer · AI Data Engineer · Junior DevOps / Platform Engineer
+> **Core Idea:** An end-to-end **Data Engineering + AI + DevOps** platform that pulls social media statistics and audience comments for **top creators (MrBeast, IShowSpeed, …)** every day (**YouTube + Bluesky**, free official APIs), turns them into clean historical analytics, and powers an **AI Growth Copilot + Automated Alerts** inside a **publicly deployed web app on Google Cloud** that recruiters can open from a LinkedIn post.
+> **Repo:** https://github.com/dnshikhwan/socialpulse · **Live (planned):** https://socialpulse.danishikhwan.dev
+
+---
+
+## 0. Key Decisions (Decision Log)
+
+| # | Decision | Choice | Why |
+|---|---|---|---|
+| D1 | Cloud | **Google Cloud (GCP)** | Same ecosystem as Gemini; ~$300 new-account credit; strong Terraform support; BigQuery free tier. |
+| D2 | LLM + embeddings | **Gemini API via Google AI Studio (free tier)** — a Flash-class model for tagging/Copilot, Gemini embedding model for vectors | $0 at this scale. Note: the Google AI Pro subscription does **not** include API usage; free-tier inputs may be used by Google to improve products (data is public comments, acceptable). Wrapped behind one `LLMClient` interface so the provider is swappable. |
+| D3 | Hosting | **One GCE VM (e2-medium, 4 GB) running Docker Compose**, provisioned by Terraform | Dagster daemon + Postgres need an always-on host; serverless can't run them. ~$25/mo after credits — set a billing budget alert. |
+| D4 | Data lake | **Google Cloud Storage (GCS)** in prod, **local folder** in dev (same code, `LAKE_URI` env var) | Drops MinIO (one less service). Polars and DuckDB read/write `gs://` directly. |
+| D5 | Warehouse | **DuckDB (dbt-duckdb)** primary; **BigQuery** as optional second dbt target (replaces Snowflake) | DuckDB is free and fast on the VM; BigQuery target proves cloud-warehouse portability using its free tier. |
+| D6 | DuckDB concurrency | dbt builds `warehouse.duckdb`; after `dbt build` passes, Dagster **atomically publishes** a `serving.duckdb` copy; app opens it **read-only** | DuckDB allows a single writer — this avoids lock errors between the pipeline and the app. |
+| D7 | Vector store | **PostgreSQL + pgvector**, same Postgres instance also stores Dagster run history and Copilot usage counters | One Postgres does three jobs; keeps a real reason for it to exist. Copilot merges SQL (DuckDB) + vector (Postgres) results in Python. |
+| D8 | Incremental AI key | **`(comment_id, content_hash)`** | `comment_id` alone misses edits; hash alone wrongly skips identical comments from different people. |
+| D9 | Public Copilot access | **Anyone, with limits** — cached starter prompts (0 tokens), per-visitor cap, global daily cap → friendly "demo limit reached" | Recruiters get the full experience; Gemini quota can't be drained. |
+| D10 | History bootstrap | **Daily ingestion starts in Week 1 via a scheduled GitHub Actions job writing to GCS**, before the VM exists | APIs only return *current* numbers — history can't be backfilled, so the clock must start early. Dagster takes over in Phase 2. |
+| D11 | Agent instructions | **`AGENTS.md`** is the single source; `CLAUDE.md` contains only `@AGENTS.md` | Works with both Claude Code and Antigravity without drift. |
+| D12 | Tracked accounts | **Top creators** — starting with **MrBeast** and **IShowSpeed** on YouTube — listed in a config file (`config/tracked_accounts.yml`), not hard-coded | Recognizable names make the demo instantly interesting; adding/removing a creator is a one-line change. |
+| D13 | Comment sampling | Per video published in the last 30 days: up to **300 top comments** (`order=relevance`) per day | Mega-creators get 100k+ comments per video — fetching all would blow the YouTube quota and Gemini free-tier limits. Sampling top comments still captures what the audience is saying. |
+| D14 | Public URL | **`socialpulse.danishikhwan.dev`** (A record → VM static IP), HTTPS via Caddy + Let's Encrypt | Own domain looks professional; `.dev` requires HTTPS, which Caddy handles automatically. |
 
 ---
 
@@ -12,253 +34,269 @@ Creators, brands, and developers post content every day—but platform analytics
 **SocialPulse AI** solves that automatically every day:
 
 1. **Automated Daily Social Data Collection (Free Official APIs):**
-   - **YouTube Data API v3:** Channel subscribers, total views, video views/likes/comments, publish timestamps, video descriptions, and **viewer comments**.
-   - **Bluesky API (AT Protocol):** Profile followers, post likes/reposts/replies, and full post/reply text.
-   *(Both APIs are 100% free, official, and reliable—no broken scrapers or $200/mo X API paywalls.)*
-2. **Fast Processing & Lakehouse Storage (`Polars` + Parquet/MinIO):**
-   - Uses **Polars** (the modern Rust-powered replacement for pandas) to clean nested API JSON, deduplicate daily snapshots, hash comment text, and save compressed **Parquet** files to cloud-style object storage (**MinIO locally / AWS S3 in cloud**).
-3. **Historical Analytics Warehouse (`dbt Core` + `DuckDB` / optional `Snowflake`):**
-   - Builds a tested **Bronze → Silver → Gold** warehouse tracking daily follower growth, engagement rates, viral velocity, and best posting days/hours.
-4. **Actionable AI Layer (Not Just a Chatbot Wrapper):**
-   - **Auto-Comment Tagger (Daily Background AI):** Automatically classifies new comments into structured tags (`Question`, `Content Request`, `Praise`, `Criticism`) + `sentiment` so users never have to read 500 comments manually.
-   - **Incremental Vector Embeddings (`pgvector`):** Hashes text with Polars so only *new* comments/posts are embedded—zero wasted API tokens.
-   - **Hybrid AI Growth Copilot (Text-to-SQL + RAG):** Combines **exact numbers from SQL** with **audience comments from RAG** to answer *"What performed best this month, why, and what should I post next?"* with clickable proof.
-   - **Proactive Alerts & Weekly AI Digest:** Automatically sends a Discord/Slack alert on viral spikes, engagement drops, or a weekly AI briefing with top audience questions and content ideas.
-5. **Visual Web Product + Production DevOps:**
-   - Interactive 3-tab web dashboard built to shine in a **45-second LinkedIn demo video**, backed by **Dagster**, **Docker Compose**, **Terraform**, and **GitHub Actions CI/CD**.
+   - **YouTube Data API v3:** Channel subscribers, total views, video views/likes/comments, publish timestamps, descriptions, and **viewer comments**.
+   - **Bluesky public API (AT Protocol, `public.api.bsky.app`):** Profile followers, post likes/reposts/replies, and post/reply text — no auth needed for public reads.
+2. **Fast Processing & Lakehouse Storage (`Polars` + Parquet on GCS):** Polars cleans nested API JSON, enforces schemas, hashes comment text, and writes date-partitioned **Parquet** to **Google Cloud Storage**.
+3. **Historical Analytics Warehouse (`dbt Core` + `DuckDB`, BigQuery-ready):** A tested **Bronze → Silver → Gold** warehouse tracking daily follower growth, engagement rates, viral velocity, and best posting days/hours.
+4. **Actionable AI Layer (Gemini — Not Just a Chatbot Wrapper):**
+   - **Auto-Comment Tagger:** Classifies new comments into `question`, `content_request`, `praise`, `criticism`, `other` + sentiment + topic, as validated structured JSON.
+   - **Incremental Embeddings (`pgvector`):** Only new or edited comments are embedded — already-processed comments cost **0 tokens**.
+   - **Hybrid AI Growth Copilot (Text-to-SQL + RAG):** Exact numbers from read-only SQL + audience quotes from vector search, with the SQL and sources shown.
+   - **Proactive Alerts & Weekly AI Digest** to Discord.
+5. **Live Public Web App + Production DevOps:** A 3-tab Streamlit app on a public HTTPS URL, backed by **Dagster**, **Docker Compose**, **Terraform (GCP)**, and **GitHub Actions CI/CD**.
 
 ---
 
-## 2. Beginner's Glossary — Every Concept Explained Simply
+## 2. Beginner's Glossary
 
 | Concept | Tool We Use | Plain-English Meaning |
 |---|---|---|
-| **Ingestion** | Python + **Polars** | Pulling live stats & comments from YouTube/Bluesky APIs, cleaning them fast in memory, and saving them as **Parquet** files. |
-| **Why Polars?** | **Polars** (Rust) | Much faster and uses far less RAM than `pandas`. Uses **Lazy Evaluation** to automatically optimize data transformations before executing. |
-| **Object Storage / Data Lake** | **MinIO** (local) / **AWS S3** | Cloud "hard drive" storing raw daily snapshots forever so you can track historical growth and re-process data anytime. |
-| **Medallion Architecture** | Bronze → Silver → Gold | Industry pattern for clean data:<br>• **Bronze:** Raw untouched daily API snapshots.<br>• **Silver:** Cleaned, typed, deduplicated accounts, posts, and comments.<br>• **Gold:** Business-ready tables (`engagement_rate`, `7d_follower_growth`, `top_comment_requests`). |
-| **Transformation & Testing** | **dbt Core** + SQL | Modular SQL transformations with automated data-quality tests (e.g., *"views and likes can never be negative or null"*). |
-| **Data Warehouse (OLAP)** | **DuckDB** *(+ optional Snowflake)* | Analytics database built for fast trends, aggregations, and comparisons over time. |
-| **Orchestrator** | **Dagster** | Schedules your daily pulls, runs steps in the right order, retries failed API calls, supports backfills, and renders a visual lineage graph. |
-| **Idempotency** | Design pattern | Running today's pipeline twice produces the **exact same clean data** with zero duplicate rows or double-charged AI calls. |
-| **Vector Database** | **PostgreSQL + `pgvector`** | Stores posts & audience comments as vectors so the AI can search by *meaning* (e.g., finding every comment asking for a tutorial). |
-| **Hybrid AI (SQL + RAG)** | LLM + SQL + Vector Search | **SQL** gives exact metrics (`views`, `engagement_rate`); **RAG** reads actual audience comments & captions so the AI explains *why*. |
-| **Containerization** | **Docker & Docker Compose** | Packages all services so the entire platform boots on any laptop with one command (`docker compose up`). |
-| **Infrastructure as Code (IaC)** | **Terraform** | Defines cloud resources (S3 buckets, IAM permissions, DB/Snowflake) in code instead of manual console clicking. |
-| **CI/CD** | **GitHub Actions** | Automatically runs unit tests, `dbt test`, linting, and `terraform validate` every time you push code to GitHub. |
-| **Observability** | Alerts + Metrics | Tracks pipeline health, data test pass rates, Polars speed, and LLM token cost—alerting you on Discord/Slack if anything breaks. |
+| **Ingestion** | Python + **Polars** | Pulling stats & comments from YouTube/Bluesky, cleaning them in memory, saving as **Parquet**. |
+| **Why Polars?** | **Polars** (Rust) | Multi-threaded, lower RAM than pandas, **lazy evaluation** optimizes the whole query before running it. |
+| **Data Lake** | **Google Cloud Storage** | Cloud "hard drive" keeping every daily snapshot so history can be re-processed anytime. |
+| **Medallion Architecture** | Bronze → Silver → Gold | **Bronze:** raw daily snapshots. **Silver:** cleaned, typed, deduplicated. **Gold:** business tables (`engagement_rate`, `follower_growth_7d`, `top_comment_requests`). |
+| **Transformation & Testing** | **dbt Core** | Modular SQL models with automated data-quality tests (e.g., *views can never be negative or null*). |
+| **Data Warehouse (OLAP)** | **DuckDB** *(+ optional BigQuery)* | Analytics database built for fast trends and aggregations. |
+| **Orchestrator** | **Dagster** | Schedules daily runs, orders steps, retries failed calls, re-processes past partitions, shows a lineage graph. |
+| **Idempotency** | Design pattern | Re-running a day produces the **same** result — no duplicate rows, no double-charged AI calls. |
+| **Vector Database** | **PostgreSQL + pgvector** | Stores comments as vectors so the AI can search by *meaning*. |
+| **Hybrid AI (SQL + RAG)** | Gemini + SQL + vector search | **SQL** gives exact metrics; **RAG** reads real comments so the AI can explain *why*. |
+| **Containerization** | **Docker Compose** | The whole platform boots with `docker compose up`, locally and on the VM. |
+| **Infrastructure as Code** | **Terraform** | VM, bucket, service accounts, secrets, firewall, and budget alert defined in code. |
+| **CI/CD** | **GitHub Actions** | Lint, tests, `dbt build`, `terraform validate` on every push; build & deploy on `main`. |
+| **Observability** | Discord alerts + metrics tab | Pipeline health, test pass rate, token usage, and failure alerts. |
 
 ---
 
-## 3. End-to-End System Architecture
+## 3. End-to-End Architecture
 
 ```mermaid
 flowchart TB
-    subgraph Sources["1. Live Social Media APIs (100% Free Official)"]
-        YT["YouTube Data API v3 (Channels, Videos, Stats, Comments)"]
-        BSKY["Bluesky API (Profiles, Posts, Likes, Reposts, Replies)"]
+    subgraph Sources["1. Social APIs (free, official)"]
+        YT["YouTube Data API v3"]
+        BSKY["Bluesky public API"]
     end
 
-    subgraph Ingestion["2. Fast Ingestion & Lakehouse (Bronze)"]
-        POL["Python + Polars (Clean, Validate, Hash Text, Deduplicate)"]
-        S3["MinIO / AWS S3 (Daily Partitioned Parquet Files)"]
+    subgraph Lake["2. Ingestion & Lake (Bronze)"]
+        POL["Python + Polars (validate, hash, dedupe)"]
+        GCS["Google Cloud Storage (date-partitioned Parquet)"]
     end
 
-    subgraph Warehouse["3. Warehouse, Modeling & AI Enrichment (Silver -> Gold)"]
-        DBT["dbt Core + DuckDB / Snowflake (Growth Metrics + Data Quality Tests)"]
-        LLM["Background AI Enricher (Comment Tags, Sentiment, Content Requests)"]
-        VEC["PostgreSQL + pgvector (Incremental Comment & Post Embeddings)"]
+    subgraph VM["GCE VM — Docker Compose"]
+        subgraph Warehouse["3. Warehouse & AI Enrichment"]
+            DBT["dbt Core + DuckDB (warehouse.duckdb)"]
+            SERVE["serving.duckdb (read-only copy)"]
+            ENR["Comment Enricher (Gemini)"]
+            PG["PostgreSQL + pgvector (embeddings, Dagster runs, usage caps)"]
+        end
+        DAG["Dagster (daily schedule, lineage, retries)"]
+        APP["Streamlit 3-tab app"]
+        CADDY["Caddy (HTTPS reverse proxy)"]
     end
 
-    subgraph Orchestration["4. Orchestration, Alerts & Actions"]
-        DAG["Dagster (Daily Schedules, Asset Lineage, Backfills)"]
-        ALERT["Discord / Slack (Viral Spike Alerts + Weekly AI Digest + Failure Alerts)"]
+    subgraph Ext["External"]
+        GEM["Gemini API (AI Studio)"]
+        DISCORD["Discord (alerts + weekly digest)"]
+        BQ["BigQuery (optional dbt target)"]
     end
 
-    subgraph Product["5. Interactive Web App (LinkedIn Showcase)"]
-        UI["Web Dashboard (Streamlit)"]
-        DASH["Tab 1: Social Growth & Engagement Dashboard"]
-        COPILOT["Tab 2: Hybrid AI Growth Copilot (SQL + RAG)"]
-        OPS["Tab 3: Pipeline Health, dbt Tests & Polars Benchmark"]
+    subgraph DevOps["DevOps"]
+        TF["Terraform (VM, GCS, IAM, Secrets, budget)"]
+        GHA["GitHub Actions (CI + build to Artifact Registry + deploy)"]
     end
 
-    subgraph DevOps["6. DevOps Lifecycle"]
-        DOCKER["Docker Compose (1-Command Local Boot)"]
-        TF["Terraform (Cloud IaC: AWS S3, IAM, DB)"]
-        GHA["GitHub Actions CI/CD (pytest, ruff, dbt test, terraform validate)"]
-    end
-
-    YT & BSKY --> POL
-    POL --> S3
-    S3 --> DBT
-    S3 --> LLM
-    LLM --> DBT
-    LLM --> VEC
-    DAG -.-> POL & DBT & LLM & VEC
-    DAG --> ALERT
-    DBT --> DASH & COPILOT & OPS
-    VEC --> COPILOT
-    UI --- DASH & COPILOT & OPS
+    YT & BSKY --> POL --> GCS
+    GCS --> DBT --> SERVE --> APP
+    GCS --> ENR --> PG
+    ENR <--> GEM
+    PG --> APP
+    APP <--> GEM
+    DAG -.-> POL & DBT & ENR
+    DAG --> DISCORD
+    DBT -.-> BQ
+    CADDY --> APP
+    TF -.-> VM & GCS
+    GHA -.-> VM
 ```
 
----
-
-## 4. Concrete Walkthrough: One Day in the Life of SocialPulse AI
-
-Here is exactly what happens every day once a user adds their YouTube channel (or Bluesky handle):
-
-1. **Daily Schedule (Dagster):** Every day at 08:00 (or on demand), Dagster kicks off the pipeline.
-2. **Pull & Clean (Python + Polars):**
-   - Fetches updated subscriber/follower counts, latest video/post metrics (`views`, `likes`, `comments`, `reposts`), and new audience comments.
-   - **Polars** flattens the JSON, enforces clean schemas, computes a SHA-256 `content_hash` on every comment, and writes a daily partitioned Parquet snapshot to **MinIO/S3** (`bronze/youtube_videos/date=2026-12-05/`).
-3. **Transform & Validate (dbt Core + DuckDB/Snowflake):**
-   - **Silver layer** deduplicates snapshots and standardizes timestamps/IDs.
-   - **Gold layer** computes daily follower deltas, `engagement_rate = (likes + comments) / views`, `viral_velocity`, and best posting day/hour heatmaps.
-   - `dbt test` verifies data integrity before updating the dashboard.
-4. **Background AI Enrichment (Incremental & Cheap):**
-   - Compares `content_hash` against existing records in **`pgvector`**.
-   - For **new comments only**, calls the LLM to extract structured JSON (`{"intent": "content_request", "sentiment": "positive", "topic": "Docker tutorial"}`) and stores vector embeddings in `pgvector`. Already-processed comments cost **0 tokens**.
-5. **Actionable Outputs (Dashboard + Copilot + Alerts):**
-   - **Dashboard** updates with fresh growth charts and a *"Top Audience Requests This Week"* widget.
-   - **Proactive Alert:** If a video's 24-hour views jump 3× above normal—or every Sunday morning—Dagster triggers an **AI Digest** to Discord/Slack summarizing top wins and next content ideas.
-   - **AI Growth Copilot:** User asks *"Which videos got the highest engagement rate this month, and what are commenters asking me to make next?"* → Runs a safe **read-only SQL query** for exact rankings + **vector search** over comments → Returns verified stats + quotes + content ideas!
+**Service layout on the VM (Docker Compose):** `caddy`, `app` (Streamlit), `dagster-webserver`, `dagster-daemon`, `postgres` (pgvector). The Dagster UI is **not public** — reached via SSH tunnel / IAP.
 
 ---
 
-## 5. What Makes This Awesome to Post on LinkedIn
+## 4. One Day in the Life of SocialPulse AI
 
-Instead of showing terminal logs, you showcase a **3-Tab SaaS-Style Web App**:
-
-### Tab 1: **Creator & Social Pulse (Live Analytics Dashboard)**
-- Account switcher (track your own channel/handle + benchmark against 2–3 favorite tech creators).
-- KPI cards: Followers/Subscribers (+7d delta), Avg Engagement Rate, Top Post This Week, Audience Sentiment Score.
-- Interactive charts: Growth over time, Engagement by Posting Day/Hour, Comment Sentiment & Topic Breakdown.
-
-### Tab 2: **AI Growth Copilot (Hybrid Text-to-SQL + RAG)**
-- Interactive chat with clickable starter prompts:
-  - *"Which of my videos had the highest engagement rate and why did viewers like it?"*
-  - *"List the top 5 questions or tutorial requests from my comments this week."*
-  - *"Compare my performance on YouTube vs. Bluesky over the last 14 days."*
-- **"Under the Hood" expander (the recruiter hook):** Shows the **generated SQL query**, **retrieved viewer comments**, and **token cost/latency** so hiring managers see real engineering—not AI magic tricks.
-
-### Tab 3: **Engineering & Observability (The Data + DevOps Flex)**
-- Live Dagster last-run status & `dbt` test pass rate (`e.g., 18/18 tests passing`).
-- **Polars vs. Pandas Benchmark Chart:** Measured runtime & peak RAM usage on your own social dataset.
-- **AI Cost Guardrails:** Total comments processed vs. duplicates skipped by content hashing (`% tokens saved`).
+1. **08:00 (Dagster schedule):** daily partition for today starts.
+2. **Pull & Clean (Polars):** for each account in `tracked_accounts.yml`, fetch channel/profile stats, recent videos/posts, and a capped sample of top comments (D13). Flatten JSON, enforce schema, compute SHA-256 `content_hash`, write `gs://<bucket>/bronze/<source>/<entity>/date=YYYY-MM-DD/part.parquet`. Re-running the same date **overwrites** that partition (idempotent).
+3. **Transform & Test (dbt + DuckDB):**
+   - **Silver:** deduplicate snapshots, standardize IDs/timestamps.
+   - **Gold:** daily follower deltas (`LAG` window functions), `engagement_rate = (likes + comments) / views`, `viral_velocity`, posting-time heatmaps.
+   - `dbt build` runs models + tests; **only if all pass**, Dagster publishes `serving.duckdb` (copy + atomic rename).
+4. **AI Enrichment (incremental):** select comments whose `(comment_id, content_hash)` is not in Postgres → Gemini returns validated JSON (`{"intent": "content_request", "sentiment": "positive", "topic": "Docker tutorial"}`) → store tags + embeddings. Batched, rate-limit aware, retried with backoff.
+5. **Outputs:**
+   - **Dashboard** refreshes; **starter-prompt answers are pre-computed and cached** for the day.
+   - **Alert:** a video with 24h views ≥ 3× its channel's trailing median → Discord. Sundays → **Weekly AI Digest**.
+   - **Retention job:** deletes raw comment text older than the YouTube policy window (see §10).
 
 ---
 
-## 6. Planned Repository Structure
+## 5. The Live Web App (LinkedIn Showcase)
+
+### Tab 1: Creator & Social Pulse
+- Creator switcher (MrBeast, IShowSpeed, … from `tracked_accounts.yml`) + side-by-side creator comparison.
+- KPI cards: Followers (+7d delta), Avg Engagement Rate, Top Post This Week, Audience Sentiment.
+- Charts: growth over time, engagement by posting day/hour, comment sentiment & topic breakdown, *Top Audience Requests This Week*.
+- "Data collected since <date>" badge — honest about history length.
+
+### Tab 2: AI Growth Copilot (Hybrid Text-to-SQL + RAG)
+- Clickable starter prompts (served from **cache**, 0 tokens):
+  - *"Which MrBeast video had the highest engagement rate this month, and why did viewers like it?"*
+  - *"What are IShowSpeed's viewers asking for most in the comments this week?"*
+  - *"Compare MrBeast and IShowSpeed subscriber growth over the last 14 days."*
+- Free-text questions, protected by **usage limits** (D9):
+  - **Per visitor:** e.g. 5 questions/day (keyed on session + client IP from Caddy).
+  - **Global:** e.g. 150 questions/day; counters in Postgres; then a friendly "demo limit reached — try the starter prompts" message.
+  - Input length cap; questions unrelated to the data get a polite refusal.
+- **SQL safety:** `serving.duckdb` opened `read_only`; generated SQL parsed with `sqlglot` — single `SELECT` only, allow-listed Gold tables, forced `LIMIT`, query timeout.
+- **"Under the Hood" expander:** generated SQL, retrieved comments, tokens used, latency.
+
+### Tab 3: Engineering & Observability
+- Last Dagster run status & time, `dbt` test pass rate (e.g. `24/24 passing`).
+- **Polars vs. pandas benchmark** (on a synthetic dataset scaled to ~10M rows from real schemas — tiny real data would show no difference).
+- **AI cost guardrails:** comments processed vs. skipped by hashing (% tokens saved), Copilot usage vs. caps.
+
+---
+
+## 6. Repository Structure
 
 ```text
-socialpulse-ai/
-├── PROJECT_BLUEPRINT.md          # This master guide
-├── README.md                     # Portfolio showcase + architecture + 1-command setup
-├── docker-compose.yml            # Local stack (MinIO, Postgres+pgvector, Dagster, Web App)
-├── pyproject.toml                # Dependencies (polars, duckdb, dagster, dbt, streamlit)
-├── .env.example                  # Safe template for YouTube/LLM/Discord keys
-├── .github/
-│   └── workflows/
-│       └── ci.yml                # GitHub Actions: ruff, pytest, dbt test, terraform validate
-├── ingestion/                    # Python + Polars social extractors & Parquet writers
-│   ├── youtube_client.py
-│   ├── bluesky_client.py
-│   └── polars_processor.py
-├── orchestration/                # Dagster assets, daily schedules, viral & failure alerts
-│   └── socialpulse_dagster/
-├── warehouse/                    # dbt Core project (Bronze -> Silver -> Gold + tests)
-│   └── dbt_socialpulse/
-│       ├── models/
-│       │   ├── staging/
-│       │   └── marts/
-│       └── tests/
-├── ai_layer/                     # Comment tagger, pgvector embeddings, Hybrid Copilot, Digest
-│   ├── comment_enricher.py
-│   ├── embeddings.py
-│   ├── copilot.py
-│   └── weekly_digest.py
-├── app/                          # 3-tab interactive Web App (Streamlit)
-│   └── main.py
-├── benchmarks/                   # Reproducible Polars vs. Pandas speed & RAM benchmark
-│   └── benchmark_polars_vs_pandas.py
-├── infra/                        # Terraform IaC (AWS S3, IAM, optional Snowflake/RDS)
-│   └── terraform/
-└── tests/                        # Unit tests & SQL-safety / AI guardrail tests
+socialpulse/
+├── AGENTS.md                     # Shared instructions for AI coding agents (Claude Code + Antigravity)
+├── CLAUDE.md                     # Contains only: @AGENTS.md
+├── PROJECT_BLUEPRINT.md          # This document
+├── README.md                     # Portfolio showcase, live link, architecture, setup
+├── docker-compose.yml            # caddy, app, dagster-webserver, dagster-daemon, postgres
+├── docker-compose.override.yml   # Local dev tweaks (local lake folder, exposed ports)
+├── Caddyfile
+├── pyproject.toml                # uv-managed deps
+├── .env.example
+├── config/tracked_accounts.yml   # Creators to track (YouTube channel IDs, Bluesky handles)
+├── .github/workflows/
+│   ├── ci.yml                    # ruff, pytest, dbt build (sample data), terraform fmt/validate, docker build
+│   ├── deploy.yml                # on main: build → Artifact Registry → deploy to VM
+│   └── bootstrap-ingest.yml      # Phase 1 daily cron ingestion to GCS (retired after Phase 2)
+├── src/socialpulse/
+│   ├── config.py                 # Settings from env (pydantic-settings)
+│   ├── ingestion/                # youtube_client.py, bluesky_client.py, processor.py, lake.py
+│   ├── ai/                       # llm_client.py, enricher.py, embeddings.py, copilot.py, sql_guard.py, digest.py, usage_limits.py
+│   ├── orchestration/            # Dagster definitions, assets, schedules, sensors, alerts
+│   └── app/                      # Streamlit app (main.py + tabs/)
+├── warehouse/dbt_socialpulse/    # models/{staging,intermediate,marts}, tests, profiles (duckdb + bigquery)
+├── benchmarks/                   # benchmark_polars_vs_pandas.py
+├── infra/terraform/              # GCP: VM, static IP, firewall, GCS, service accounts, Secret Manager, Artifact Registry, budget
+└── tests/                        # unit tests, SQL-guard tests, idempotency tests
 ```
 
 ---
 
-## 7. Beginner-Friendly 4-Phase Build Roadmap
+## 7. Build Roadmap
 
-### Phase 1 — Live Social Ingestion & Analytics Warehouse (Week 1)
-- Set up `docker-compose.yml` (**MinIO** + **PostgreSQL `pgvector`**).
-- Build Python + **Polars** extractors for **YouTube Data API v3** and **Bluesky API**.
-- Save daily partitioned **Parquet** snapshots into MinIO.
-- Build **dbt Core + DuckDB** models (`staging` → `marts`) with automated `dbt test` quality checks.
-- **Milestone:** Real social media accounts tracked in clean, tested SQL tables.
+Each phase lists **Core** (must ship) and **Stretch** (if time allows).
 
-### Phase 2 — Daily Automation & Alerting (Week 2)
-- Orchestrate ingestion + dbt models as **Dagster Software-Defined Assets**.
-- Configure daily schedules, retries, and idempotent date-partition backfills.
-- Add Discord/Slack webhook alerts for pipeline failures and viral engagement spikes.
-- **Milestone:** Visual Dagster lineage graph running automatically on schedule.
+### Phase 1 — Ingestion, Lake & Warehouse (Week 1)
+- **Core:**
+  - Repo setup: `uv`, `ruff`, `pytest`, `AGENTS.md`, `.env.example`.
+  - Polars extractors for YouTube (use the channel's **uploads playlist** via `playlistItems`, never `search.list` — 100 quota units per call) and Bluesky.
+  - Lake writer for local folder + GCS (`LAKE_URI`).
+  - **Minimal Terraform:** GCS bucket + ingestion service account (+ Terraform state bucket).
+  - **`bootstrap-ingest.yml`:** daily GitHub Actions cron writing to GCS — **history starts accumulating this week.**
+  - dbt-duckdb staging → marts with tests.
+- **Milestone:** real accounts in clean, tested tables; daily snapshots landing in GCS.
 
-### Phase 3 — AI Layer & Visual Web Dashboard (Week 3)
-- Build the incremental **AI Comment Tagger** + **`pgvector`** embedding pipeline (skipping unchanged text via SHA-256 hashing).
-- Build the **Hybrid Growth Copilot** (read-only Text-to-SQL + comment RAG with citations) and **Weekly AI Digest**.
-- Build the 3-tab **Streamlit Web App** + run your **Polars vs. Pandas** benchmark.
-- **Milestone:** A live, interactive, LinkedIn-demo-ready product.
+### Phase 2 — Orchestration & Alerting (Week 2)
+- **Core:** Dagster assets (daily partitioned), schedule, retries; `dbt build` gate + `serving.duckdb` publish; Discord failure + viral-spike alerts; Docker Compose for the full stack locally.
+- **Stretch:** freshness checks, Dagster asset checks.
+- **Milestone:** Dagster lineage graph running daily on schedule locally.
 
-### Phase 4 — DevOps, Cloud IaC & LinkedIn Launch (Week 4)
-- Write **Terraform** configs (`infra/terraform/`) for AWS S3, least-privilege IAM, and optional Snowflake/cloud DB.
-- Add **GitHub Actions CI/CD** running `ruff`, `pytest`, `dbt test`, Docker build check, and `terraform validate`.
-- *(Optional)* Add a Snowflake dbt target profile to verify cloud warehouse portability during a free trial.
-- Record a 45-second demo video and publish on GitHub + LinkedIn!
+### Phase 3 — AI Layer & Web App (Week 3)
+- **Core:** Gemini `LLMClient`; incremental comment enricher + pgvector embeddings; Hybrid Copilot with SQL guard, cached starter prompts, usage limits; 3-tab Streamlit app.
+- **Stretch:** Weekly AI Digest; Polars vs. pandas benchmark.
+- **Milestone:** full product working locally.
+
+### Phase 4 — Deploy to GCP & Launch (Week 4)
+- **Core:** Terraform the rest (VM, static IP, firewall 80/443, Artifact Registry, Secret Manager, billing budget alert); DNS A record `socialpulse.danishikhwan.dev` → static IP (manual at the DNS provider, or Terraform if the provider supports it); Caddy HTTPS; `deploy.yml` (GitHub OIDC → **Workload Identity Federation**, no JSON keys); migrate bootstrap history into the Dagster-managed lake; retire `bootstrap-ingest.yml`.
+- **Stretch:** BigQuery dbt target; uptime check.
+- **Milestone:** public HTTPS URL; record demo; publish on LinkedIn.
+
+> Realistic note: 4 weeks is tight for a junior. Ship **Core** first; Stretch items can land after launch.
 
 ---
 
-## 8. LinkedIn Launch Kit
+## 8. Cost & Budget
 
-### 45-Second Demo Video Blueprint
-1. **0:00–0:12:** Open **SocialPulse AI** → switch accounts, show live subscriber/engagement charts & audience sentiment breakdown.
-2. **0:12–0:28:** Ask the **AI Growth Copilot**: *"Which videos got the highest engagement and what are viewers asking for in the comments?"* → expand the **Generated SQL + Source Comments** panel.
-3. **0:28–0:38:** Flash the **Dagster Asset Lineage Graph**, green `dbt` data-quality tests, and **Polars vs. Pandas** speed/RAM chart.
-4. **0:38–0:45:** Show green **GitHub Actions CI** checks + `docker compose up`.
+| Item | Expected cost |
+|---|---|
+| GCE e2-medium VM + disk + static IP | ~$25–30/mo (covered by new-account credit at first) |
+| GCS (a few GB) | < $1/mo |
+| Gemini API (AI Studio free tier) | $0 within free-tier rate limits |
+| BigQuery (optional) | $0 within free tier |
+| Domain | $0 extra — subdomain of existing `danishikhwan.dev` |
+
+Guardrails: Terraform-managed **billing budget alert** (e.g. at $10 / $25 / $40), Copilot usage caps (D9). *Verify current prices and free-tier limits before launch.*
+
+---
+
+## 9. LinkedIn Launch Kit
+
+### 45-Second Demo Video
+1. **0:00–0:12:** Open the live URL → switch accounts, growth charts & sentiment breakdown.
+2. **0:12–0:28:** Ask the Copilot *"Which videos got the highest engagement and what are viewers asking for?"* → expand **Under the Hood** (SQL + source comments + tokens).
+3. **0:28–0:38:** Dagster lineage graph, green `dbt` tests, Polars vs. pandas chart.
+4. **0:38–0:45:** Green GitHub Actions CI/deploy + `terraform apply` output.
 
 ### LinkedIn Post Template
-> I built **SocialPulse AI** — an automated Social Media Analytics & AI Growth Platform that tracks YouTube and Bluesky accounts daily, analyzes audience comments with AI, and lets creators chat with their live metrics.
+> I built **SocialPulse AI** — a live Social Media Analytics & AI Growth Platform that tracks top creators like MrBeast and IShowSpeed daily, analyzes what their audiences say with AI, and lets anyone chat with the metrics. Try it: https://socialpulse.danishikhwan.dev
 >
-> Under the hood, I engineered it as a full end-to-end **Data Engineering + AI + DevOps** platform:
+> Under the hood:
+> • **Polars + Parquet lake on GCS:** daily API snapshots, idempotent partitions (**X× faster, Y% less memory than pandas** in my benchmark).
+> • **Tested medallion warehouse:** dbt Core + DuckDB (BigQuery-ready) with automated data-quality gates.
+> • **Cost-aware AI:** content hashing so only new comments hit Gemini; Hybrid Text-to-SQL + RAG Copilot with read-only SQL guardrails and usage caps.
+> • **DevOps on GCP:** Dagster, Docker Compose, Terraform, GitHub Actions with keyless Workload Identity deploys, Discord alerts.
 >
-> • **Polars Ingestion & Parquet Lakehouse:** Cleaned daily API snapshots & comments into partitioned Parquet files (**X× faster & Y% less memory than pandas** in my benchmark).  
-> • **Tested Medallion Warehouse:** Modeled Bronze → Silver → Gold analytics with **dbt Core + DuckDB** (Snowflake-ready) and automated data-quality tests.  
-> • **Cost-Aware AI Layer:** Used SHA-256 content hashing so only *new* comments get tagged and embedded into **pgvector**, powering a **Hybrid Text-to-SQL + RAG Copilot** and automated weekly AI digests.  
-> • **Production DevOps:** Orchestrated with **Dagster**, containerized via **Docker Compose**, cloud IaC in **Terraform**, and automated CI via **GitHub Actions** + Discord alerts.
->
-> Code, architecture diagram, and 1-command local setup on GitHub: `[link]`
->
-> Feedback from Data & DevOps engineers is super welcome — what metric or platform would you add next?  
-> `#DataEngineering #DevOps #Polars #dbt #Dagster #AI #Terraform #Analytics`
+> Code & architecture: `[GitHub link]` — feedback from Data & DevOps engineers welcome!
+> `#DataEngineering #DevOps #Polars #dbt #Dagster #GCP #AI #Terraform`
 
-### Resume Bullet Points (Once Completed)
-- *Built **SocialPulse AI**, an end-to-end automated social analytics and AI platform (**Polars, DuckDB, dbt, Dagster, pgvector**) ingesting daily YouTube and Bluesky APIs into a partitioned Parquet lakehouse with idempotent backfills and automated `dbt` data-quality testing.*
-- *Replaced pandas ingestion with **Polars** lazy transformations, achieving X% faster daily snapshot processing and Y% lower peak memory consumption.*
-- *Engineered a Hybrid **Text-to-SQL + RAG** growth copilot and automated comment classification pipeline using SHA-256 content hashing to eliminate redundant LLM and embedding calls.*
-- *Containerized and automated deployment, cloud provisioning, and CI/CD using **Docker Compose, Terraform, and GitHub Actions**, with automated Discord alerting for pipeline failures and engagement anomalies.*
+### Resume Bullets (fill X/Y with measured numbers)
+- *Built and deployed **SocialPulse AI** on **GCP**, an automated social analytics + AI platform (**Polars, dbt, DuckDB, Dagster, pgvector, Gemini**) ingesting YouTube and Bluesky APIs daily into a partitioned Parquet lake on GCS with idempotent re-runs and gated `dbt` data-quality tests.*
+- *Benchmarked Polars lazy transformations against pandas, achieving X× faster processing and Y% lower peak memory on a 10M-row dataset.*
+- *Engineered a Hybrid **Text-to-SQL + RAG** copilot with read-only SQL validation, response caching, and per-user/global usage caps; content hashing eliminated redundant LLM and embedding calls.*
+- *Provisioned infrastructure with **Terraform** and automated CI/CD with **GitHub Actions** (keyless Workload Identity Federation), Docker Compose deployments, and Discord alerting.*
 
 ---
 
-## 9. Top Interview Questions You'll Be Ready to Nail
+## 10. Risks & Items to Verify
 
-1. **"Why Polars instead of pandas?"**  
-   → Rust-powered multi-threading, much lower memory usage, Arrow zero-copy integration with DuckDB/Parquet, and lazy query optimization.
-2. **"How do you track follower growth over time when social APIs only give *current* numbers?"**  
-   → Daily append-only Bronze snapshots partitioned by date (`date=YYYY-MM-DD`), deduplicated in Silver and diffed via SQL window functions (`LAG`) in Gold! *(Huge real-world Data Engineering answer!)*
-3. **"Why Hybrid Text-to-SQL + RAG instead of just RAG?"**  
-   → Vector search excels at summarizing hundreds of audience comments, while SQL guarantees exact engagement rates, growth deltas, and rankings without LLM math hallucinations.
-4. **"How do you stop LLM costs from exploding as comments grow?"**  
-   → Polars hashes every comment (`content_hash`) and filters out already-processed comments before hitting the LLM or embedding API—making daily runs strictly incremental.
-5. **"How do you prevent bad API data from breaking the dashboard?"**  
-   → Strict schema validation in Polars + automated `dbt` schema/freshness tests gated by Dagster and GitHub Actions CI, plus instant Discord failure alerts.
-6. **"Could this scale to Snowflake and AWS?"**  
-   → Yes—Parquet files map 1:1 from MinIO to AWS S3 (provisioned via Terraform), and `dbt` SQL models swap from DuckDB to Snowflake via a target profile change.
+| Risk | Mitigation |
+|---|---|
+| **History can't be backfilled** (APIs return current values only) | D10: bootstrap ingestion in Week 1. |
+| **YouTube API data-retention policy** (stored API data must be refreshed or deleted within a time window — reportedly 30 days) | **Verify the current YouTube API Services Developer Policies before launch.** Planned: retention job deletes raw comment text/embeddings past the window; keep only aggregated, anonymized metrics if the policy allows. |
+| YouTube quota (10,000 units/day) | Uploads playlist + batched `videos.list` (50 IDs/call); never `search.list`; comment sampling cap (D13). |
+| Creators may not be on Bluesky (MrBeast / IShowSpeed handles unverified) | **Verify handles before adding.** Bluesky tracking is per-account optional; if the headline creators aren't there, track a few prominent Bluesky accounts separately and keep the cross-platform comparison for creators who are on both. |
+| Mega-creator comment volume vs. Gemini free tier | D13 cap + batch many comments per Gemini request; enricher stops gracefully at a daily token budget and resumes next run. |
+| Gemini free-tier rate limits | Batch + backoff in enricher; incremental hashing; Copilot caches & caps. |
+| Copilot prompt injection / unsafe SQL | Read-only DB, `sqlglot` SELECT-only allow-list, `LIMIT`, timeout; comments treated as data, never instructions. |
+| DuckDB writer lock | D6 serving copy. |
+| Secrets in a **public repo** | `.gitignore` for `.env`; Secret Manager in prod; Workload Identity (no JSON keys). |
+| VM cost after credits | Budget alerts; can move to a cheaper VPS later — Terraform + Compose keep it portable. |
+
+---
+
+## 11. Interview Questions You'll Be Ready For
+
+1. **"Why Polars instead of pandas?"** → Multi-threaded Rust engine, lower memory, Arrow interop with DuckDB/Parquet, lazy query optimization — backed by your own benchmark.
+2. **"How do you track growth when APIs only give current numbers?"** → Append-only daily Bronze snapshots partitioned by date, deduplicated in Silver, diffed with `LAG` in Gold — and you started collecting on day one because history can't be backfilled.
+3. **"Why Text-to-SQL + RAG instead of just RAG?"** → SQL gives exact metrics without LLM arithmetic; vector search summarizes what people actually said.
+4. **"How do you stop LLM costs exploding?"** → `(comment_id, content_hash)` incremental processing, cached starter answers, per-user and global caps.
+5. **"How do you keep a public Text-to-SQL endpoint safe?"** → Read-only connection, SQL parsing with an allow-list, limits/timeouts, and treating retrieved text as untrusted data.
+6. **"How do you prevent bad data reaching the dashboard?"** → Polars schema validation + `dbt build` tests gating the `serving.duckdb` publish, plus Discord alerts.
+7. **"How did you deploy it?"** → Terraform-provisioned GCE VM, Docker Compose, images in Artifact Registry, GitHub Actions deploying via Workload Identity Federation — no long-lived keys.
+8. **"Could it scale to a cloud warehouse?"** → Yes: the lake is already on GCS, and the dbt project has a BigQuery target.
