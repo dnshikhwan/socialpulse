@@ -79,6 +79,19 @@ uv sync
 docker compose up -d        # full local stack
 ```
 
+Run the daily ingestion (writes Bronze Parquet partitions to `LAKE_URI`, `./data/lake` by default):
+
+```bash
+uv run python -m socialpulse.ingestion.run                    # all sources, partition = today (UTC)
+uv run python -m socialpulse.ingestion.run --sources youtube  # a subset of sources
+uv run python -m socialpulse.ingestion.run --dry-run          # fetch + validate, write nothing
+```
+
+APIs only return *current* values, so `--date` is refused unless it is today; pass
+`--allow-past-date` to deliberately label a partition with another date. The last line of
+stdout is a JSON summary (date, rows per entity, YouTube quota units, duration, failures), and
+the exit code is non-zero if any source failed.
+
 ## Repository Guide
 
 | Path | Purpose |
