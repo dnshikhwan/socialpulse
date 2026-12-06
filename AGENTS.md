@@ -34,6 +34,7 @@ benchmarks/  tests/  docs/
 uv sync                                   # install deps
 uv run ruff check . && uv run ruff format --check .
 uv run pytest
+uv run python -m socialpulse.ingestion.run [--sources youtube] [--dry-run]  # daily ingestion
 uv run dbt build --project-dir warehouse/dbt_socialpulse --profiles-dir warehouse/dbt_socialpulse
 uv run dagster dev -m socialpulse.orchestration.definitions
 uv run streamlit run src/socialpulse/app/main.py
