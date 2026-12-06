@@ -1,10 +1,12 @@
 import datetime as dt
 from pathlib import Path
 
+import fsspec
 import polars as pl
 import pytest
 from polars.testing import assert_frame_equal
 
+from socialpulse.ingestion import lake
 from socialpulse.ingestion.lake import partition_uri, read_partition, write_partition
 from socialpulse.ingestion.processor import to_frame
 
@@ -115,29 +117,27 @@ def test_failed_local_write_cleans_up_temp_file_and_preserves_existing(
     assert_frame_equal(loaded, original)
 
 
-def test_gcs_write_and_read_delegate_to_polars_without_network(monkeypatch: pytest.MonkeyPatch):
+def test_gcs_round_trip_uses_gcsfs_filesystem_without_network(monkeypatch: pytest.MonkeyPatch):
+    # fsspec's in-memory filesystem stands in for gcsfs: same open() interface, no network.
+    fs = fsspec.filesystem("memory")
+    monkeypatch.setattr(lake, "_gcs_filesystem", lambda: fs)
     day = dt.date(2026, 4, 10)
     df = _sample_channels(300_000_000, day)
-    calls: list[tuple[str, str | None]] = []
-
-    def fake_write(self, file, *, compression="zstd", **kwargs):
-        calls.append((str(file), compression))
-
-    def fake_read(source, **kwargs):
-        if "2026-04-11" in str(source):
-            raise pl.exceptions.ComputeError("Object at location ... not found (404)")
-        return df
-
-    monkeypatch.setattr(pl.DataFrame, "write_parquet", fake_write)
-    monkeypatch.setattr(pl, "read_parquet", fake_read)
 
     uri = write_partition(df, "youtube", "channels", day, lake_uri="gs://demo-bucket")
     assert uri == "gs://demo-bucket/bronze/youtube/channels/date=2026-04-10/part.parquet"
-    assert calls == [(uri, "zstd")]
+    assert fs.exists("demo-bucket/bronze/youtube/channels/date=2026-04-10/part.parquet")
 
     loaded = read_partition("youtube", "channels", day, lake_uri="gs://demo-bucket")
     assert loaded is not None
     assert_frame_equal(loaded, df)
+
+    # Re-writing the same date replaces the partition (idempotent).
+    newer = _sample_channels(300_000_001, day)
+    write_partition(newer, "youtube", "channels", day, lake_uri="gs://demo-bucket")
+    assert_frame_equal(
+        read_partition("youtube", "channels", day, lake_uri="gs://demo-bucket"), newer
+    )
 
     missing = read_partition(
         "youtube", "channels", dt.date(2026, 4, 11), lake_uri="gs://demo-bucket"

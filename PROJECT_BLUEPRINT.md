@@ -24,6 +24,7 @@
 | D12 | Tracked accounts | **Top creators** — starting with **MrBeast** and **IShowSpeed** on YouTube — listed in a config file (`config/tracked_accounts.yml`), not hard-coded | Recognizable names make the demo instantly interesting; adding/removing a creator is a one-line change. |
 | D13 | Comment sampling | Per video published in the last 30 days: up to **300 top comments** (`order=relevance`) per day | Mega-creators get 100k+ comments per video — fetching all would blow the YouTube quota and Gemini free-tier limits. Sampling top comments still captures what the audience is saying. |
 | D14 | Public URL | **`socialpulse.danishikhwan.dev`** (A record → VM static IP), HTTPS via Caddy + Let's Encrypt | Own domain looks professional; `.dev` requires HTTPS, which Caddy handles automatically. |
+| D15 | GCS access from Python | **`gcsfs` (via `fsspec`) for `gs://` reads/writes** in `lake.py`; Polars only does the Parquet encoding | Polars' built-in `object_store` client can't read Workload Identity Federation (`external_account`) credentials, which D10's keyless GitHub Actions job uses. `gcsfs` goes through google-auth, which supports WIF and local `gcloud` ADC. Found when the first CI run failed with `unknown variant external_account`. |
 
 ---
 

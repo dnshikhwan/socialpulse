@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 import polars as pl
+from fsspec import AbstractFileSystem
 
 from socialpulse.config import get_settings
 
@@ -42,6 +43,17 @@ def _normalize_lake_uri(lake_uri: str | Path | None) -> str:
 
 def _is_gcs_uri(uri: str) -> bool:
     return uri.startswith("gs://")
+
+
+def _gcs_filesystem() -> AbstractFileSystem:
+    """GCS filesystem using Application Default Credentials.
+
+    gcsfs authenticates through google-auth, which (unlike Polars' built-in object_store client)
+    understands Workload Identity Federation `external_account` credentials used in CI.
+    """
+    import gcsfs
+
+    return gcsfs.GCSFileSystem()
 
 
 def _uri_to_local_path(uri: str) -> Path:
@@ -80,8 +92,10 @@ def write_partition(
     """Write a partition as a single zstd Parquet file, overwriting any prior write atomically."""
     uri = partition_uri(source, entity, date, lake_uri=lake_uri)
     if _is_gcs_uri(uri):
-        # Single-object upload on GCS is atomic; Polars writes gs:// natively via object_store.
-        df.write_parquet(uri, compression=PARQUET_COMPRESSION)
+        # The object only becomes visible when the stream closes, so readers never see a
+        # half-written partition and a failed write leaves the previous one intact.
+        with _gcs_filesystem().open(uri.removeprefix("gs://"), "wb") as handle:
+            df.write_parquet(handle, compression=PARQUET_COMPRESSION)
         return uri
 
     target = _uri_to_local_path(uri)
@@ -113,14 +127,10 @@ def read_partition(
     uri = partition_uri(source, entity, date, lake_uri=lake_uri)
     if _is_gcs_uri(uri):
         try:
-            return pl.read_parquet(uri)
+            with _gcs_filesystem().open(uri.removeprefix("gs://"), "rb") as handle:
+                return pl.read_parquet(handle)
         except FileNotFoundError:
             return None
-        except pl.exceptions.ComputeError as error:
-            message = str(error).lower()
-            if "not found" in message or "404" in message:
-                return None
-            raise
 
     target = _uri_to_local_path(uri)
     if not target.exists():

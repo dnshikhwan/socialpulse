@@ -5,6 +5,8 @@ description = "Daily creator analytics pipeline for YouTube and Bluesky with an 
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "fsspec>=2026.9.0",
+    "gcsfs>=2026.10.1",
     "httpx>=0.29.0",
     "polars>=2.2.0",
     "pydantic>=2.14.4",
