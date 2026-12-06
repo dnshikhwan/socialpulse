@@ -26,6 +26,19 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pytest
 
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false
+      - run: terraform validate
+
   secrets-scan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
