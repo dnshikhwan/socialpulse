@@ -1,0 +1,72 @@
+{
+  "kind": "youtube#fixture",
+  "items": [
+    {
+      "kind": "youtube#commentThread",
+      "id": "UgzvlmnzLXw0oKPy_s14AaABAg",
+      "snippet": {
+        "channelId": "UCX6OQ3DkcsbYNE6H8uQQuVA",
+        "topLevelComment": {
+          "kind": "youtube#comment",
+          "id": "UgzvlmnzLXw0oKPy_s14AaABAg",
+          "snippet": {
+            "channelId": "UCX6OQ3DkcsbYNE6H8uQQuVA",
+            "textDisplay": "Still waiting on that high five! ✋ #AngryBirdsPartner",
+            "authorChannelId": {
+              "value": "UCfixtureauthor00000000000"
+            },
+            "likeCount": 2371,
+            "publishedAt": "2026-12-04T17:00:42Z",
+            "updatedAt": "2026-12-04T17:00:42Z"
+          }
+        },
+        "totalReplyCount": 675
+      }
+    },
+    {
+      "kind": "youtube#commentThread",
+      "id": "UgwjWhuMkQpDU3pk3P94AaABAg",
+      "snippet": {
+        "channelId": "UCX6OQ3DkcsbYNE6H8uQQuVA",
+        "topLevelComment": {
+          "kind": "youtube#comment",
+          "id": "UgwjWhuMkQpDU3pk3P94AaABAg",
+          "snippet": {
+            "channelId": "UCX6OQ3DkcsbYNE6H8uQQuVA",
+            "textDisplay": "Missing the giant slingshot tower in real life is how you know the pigs didn't build that thing",
+            "authorChannelId": {
+              "value": "UCfixtureauthor00000000001"
+            },
+            "likeCount": 92,
+            "publishedAt": "2026-12-06T08:20:29Z",
+            "updatedAt": "2026-12-06T08:20:29Z"
+          }
+        },
+        "totalReplyCount": 0
+      }
+    },
+    {
+      "kind": "youtube#commentThread",
+      "id": "UgzAkDOQDfQKa7F_5J54AaABAg",
+      "snippet": {
+        "channelId": "UCX6OQ3DkcsbYNE6H8uQQuVA",
+        "topLevelComment": {
+          "kind": "youtube#comment",
+          "id": "UgzAkDOQDfQKa7F_5J54AaABAg",
+          "snippet": {
+            "channelId": "UCX6OQ3DkcsbYNE6H8uQQuVA",
+            "textDisplay": "That on angry bird that destroyed the whole thing:",
+            "authorChannelId": {
+              "value": "UCfixtureauthor00000000002"
+            },
+            "likeCount": 1033,
+            "publishedAt": "2026-12-04T17:27:44Z",
+            "updatedAt": "2026-12-04T17:27:44Z",
+            "imageUrl": "https://i.ytimg.com/c_exp/UgzAkDOQDfQKa7F_5J54AaABAg/IMJbgrAnpdXmU_webp_animated_original_aspect_ratio.webp?sqp=CO241NgGGOCoAQ==&rs=AOn4CLDaFC7It-xjgsrGE5eiolfvNSQTeg"
+          }
+        },
+        "totalReplyCount": 13
+      }
+    }
+  ]
+}
