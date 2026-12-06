@@ -1,0 +1,30 @@
+{
+  "kind": "youtube#fixture",
+  "items": [
+    {
+      "kind": "youtube#channel",
+      "etag": "K_Vlo8bdYFKg_6V_GqXKwAkHNOQ",
+      "id": "UCX6OQ3DkcsbYNE6H8uQQuVA",
+      "snippet": {
+        "title": "MrBeast",
+        "description": "SUBSCRIBE FOR A COOKIE!\nNew MrBeast or MrBeast Gaming video every single Saturday at noon eastern time!\nAccomplishments:\n- Raised $20,000,000 To Plant 20,000,000 Trees\n- Removed 30,000,000 pounds of trash from the ocean\n- Helped 2,000 people walk again\n- Helped 1,000 blind people see\n- Helped 1,000 deaf people hear\n- Built wells in Africa\n- Built and gave away 100 houses\n- Adopted every dog in a shelter (twice)\n- Given millions to charity\n- Started my own snack company Feastables\n- Started my own software company Viewstats\n- Gave away a private island (twice)\n- Gave away 1 million meals\n- I counted to 100k\n- Ran a marathon in the world's largest shoes\n- Survived 50 hours in Antarctica\n- Recreated Squid Game in real life\n- Created the largest competition show with 1000 people (Beast Games)\n- Gave $5,000,000 to one person\n- Raised $40,000,000 To Bring Clean Water To Millions Of People\n- Granted 100+ Dream Wishes for Kids Fighting Cancer\n- Gave Away Another $5,000,000 On Beast Games S2\n",
+        "customUrl": "@mrbeast",
+        "publishedAt": "2012-02-20T00:43:50Z",
+        "defaultLanguage": "en",
+        "country": "US"
+      },
+      "contentDetails": {
+        "relatedPlaylists": {
+          "likes": "",
+          "uploads": "UUX6OQ3DkcsbYNE6H8uQQuVA"
+        }
+      },
+      "statistics": {
+        "viewCount": "149373801547",
+        "subscriberCount": "529000000",
+        "hiddenSubscriberCount": false,
+        "videoCount": "1020"
+      }
+    }
+  ]
+}
