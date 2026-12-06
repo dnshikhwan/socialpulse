@@ -1,0 +1,48 @@
+name: Bootstrap ingest
+
+# Daily YouTube ingestion into the GCS lake, until Dagster takes over in Phase 4 (D10).
+# Scheduled workflows only run from the default branch (develop).
+
+on:
+  schedule:
+    - cron: "17 0 * * *" # 00:17 UTC, off the top of the hour (GitHub's busiest minute)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # lets GitHub mint the OIDC token Workload Identity Federation exchanges
+
+concurrency:
+  group: bootstrap-ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_INGEST_SA }}
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Run ingestion
+        env:
+          LAKE_URI: gs://${{ vars.LAKE_BUCKET }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+        run: |
+          set +e
+          uv run python -m socialpulse.ingestion.run | tee run.log
+          status=${PIPESTATUS[0]}
+          # The runner prints its JSON summary as the last stdout line.
+          {
+            echo "### Ingestion summary"
+            echo '```json'
+            tail -n 1 run.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
