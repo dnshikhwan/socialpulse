@@ -1,0 +1,9 @@
+# Committed on purpose: it holds no secrets, only env-var lookups.
+# dbt does not change directory, so relative paths resolve from where you run dbt (the repo root).
+socialpulse:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', 'data/warehouse.duckdb') }}"
+      threads: 4

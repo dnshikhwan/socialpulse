@@ -91,6 +91,26 @@ APIs only return *current* values, so `--date` is refused unless it is today; pa
 stdout is a JSON summary (date, rows per entity, YouTube quota units, duration, failures), and
 the exit code is non-zero if any source failed.
 
+### Warehouse (dbt + DuckDB)
+
+`warehouse/dbt_socialpulse/` models the Bronze Parquet lake into a DuckDB file
+(`data/warehouse.duckdb` by default): **Silver** views (`silver.stg_youtube__*`, typed and
+deduplicated to one row per entity per day) and **Gold** tables (`gold.dim_creator`,
+`gold.fct_channel_daily`, `gold.fct_video_daily`) with day-over-day deltas, 7-day subscriber
+growth, engagement rate and viral velocity. `dbt build` runs the models and 55 data tests
+(grain uniqueness, not-null keys, non-negative counts, engagement rate within 0–1, relationships).
+
+```bash
+uv run python scripts/make_sample_lake.py   # synthetic 3-day lake in ./data/sample_lake
+export LAKE_URI=file://./data/sample_lake DUCKDB_PATH=data/sample_warehouse.duckdb
+uv run dbt deps  --project-dir warehouse/dbt_socialpulse --profiles-dir warehouse/dbt_socialpulse
+uv run dbt build --project-dir warehouse/dbt_socialpulse --profiles-dir warehouse/dbt_socialpulse
+```
+
+Run dbt from the repo root. Without the exports it reads the real lake at `./data/lake`. The
+`creators` seed is generated from `config/tracked_accounts.yml` by `scripts/sync_creator_seed.py`;
+CI fails if the two drift apart.
+
 ### Daily bootstrap collection (GitHub Actions)
 
 Until Dagster takes over (Phase 4), `.github/workflows/bootstrap-ingest.yml` runs the ingestion
@@ -113,6 +133,8 @@ branch), or use the **Run workflow** button on the Actions tab. Check the result
 |---|---|
 | `PROJECT_BLUEPRINT.md` | Architecture, decisions, roadmap, risks |
 | `AGENTS.md` / `CLAUDE.md` | Instructions for AI coding agents working on this repo |
+| `warehouse/dbt_socialpulse/` | dbt project: Bronze sources, Silver staging, Gold marts, tests |
+| `scripts/` | Dev tools: sample lake generator, creator seed sync |
 | `.github/` | Issue (plan) and PR templates |
 | `.agents/skills/dev-workflow/` | Issue → branch → PR workflow skill (Antigravity + Claude Code via `.claude/skills/` stub) |
 

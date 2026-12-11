@@ -1,0 +1,24 @@
+version: 2
+
+sources:
+  - name: youtube
+    description: >
+      Bronze YouTube snapshots: one Parquet file per entity per day, written by
+      `socialpulse.ingestion.run` to `{LAKE_URI}/bronze/youtube/<entity>/date=YYYY-MM-DD/part.parquet`.
+      LAKE_URI defaults to `file://./data/lake` (resolved from the repo root, where dbt runs).
+    config:
+      # dbt-duckdb reads these straight from Parquet; `{name}` becomes the table name below.
+      # hive_partitioning adds the `date=` folder as a `date` column (usable for pruning).
+      external_location: >-
+        read_parquet(
+          '{{ env_var("LAKE_URI", "file://./data/lake") | replace("file://", "") }}/bronze/youtube/{name}/date=*/part.parquet',
+          hive_partitioning = true,
+          union_by_name = true
+        )
+    tables:
+      - name: channels
+        description: Daily channel statistics. Bronze grain is (channel_id, snapshot_date).
+      - name: videos
+        description: Daily statistics for videos published within the lookback window.
+      - name: comments
+        description: Daily sample of top comments per recent video (D13).
