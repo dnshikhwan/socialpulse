@@ -11,7 +11,7 @@ An end-to-end **Data Engineering + AI + DevOps** project: daily ingestion → Pa
 
 ## Features
 
-- **Daily growth tracking.** Subscribers, views, likes and comments from the **YouTube Data API v3** and **Bluesky** public API, snapshotted daily so growth can be measured over time.
+- **Daily growth tracking.** Subscribers, views, likes and comments from the **YouTube Data API v3**, snapshotted daily so growth can be measured over time.
 - **Creator dashboard.** Growth trends, engagement rates, best posting days and hours, audience sentiment, and creator-vs-creator comparison.
 - **AI Growth Copilot (Text-to-SQL + RAG).** Ask *"Which MrBeast video had the highest engagement this month, and why did viewers like it?"* Exact numbers come from read-only SQL, the *why* comes from retrieved comments, and an **Under the Hood** panel shows the SQL, sources and token cost.
 - **AI comment tagging.** Comments are classified as question, content request, praise or criticism, with sentiment and topic. Content hashing means each comment is only ever processed once.
@@ -23,7 +23,6 @@ An end-to-end **Data Engineering + AI + DevOps** project: daily ingestion → Pa
 ```mermaid
 flowchart LR
     YT["YouTube API"] --> POL["Polars ingestion"]
-    BS["Bluesky API"] --> POL
     POL --> GCS[("GCS Parquet lake - Bronze")]
     GCS --> DBT["dbt + DuckDB - Silver to Gold + tests"]
     GCS --> AI["Gemini enricher"]
@@ -42,7 +41,7 @@ The full design, decision log, and trade-offs are in **[PROJECT_BLUEPRINT.md](PR
 
 | Layer | Tools |
 |---|---|
-| Ingestion | Python 3.12, **Polars**, YouTube Data API v3, Bluesky (AT Protocol) |
+| Ingestion | Python 3.12, **Polars**, YouTube Data API v3 |
 | Storage | **Google Cloud Storage** (date-partitioned Parquet) |
 | Warehouse | **dbt Core** + **DuckDB** (BigQuery-ready) |
 | Orchestration | **Dagster** |
@@ -62,7 +61,7 @@ The full design, decision log, and trade-offs are in **[PROJECT_BLUEPRINT.md](PR
 ## Roadmap
 
 - [x] Planning, architecture and decision log
-- [ ] **Phase 1:** YouTube + Bluesky ingestion, GCS lake, dbt warehouse, daily bootstrap collection
+- [ ] **Phase 1:** YouTube ingestion, GCS lake, dbt warehouse, daily bootstrap collection
 - [ ] **Phase 2:** Dagster orchestration, quality gates, Discord alerts
 - [ ] **Phase 3:** Gemini comment enrichment, pgvector, Hybrid Copilot, Streamlit app
 - [ ] **Phase 4:** Terraform on GCP, CI/CD deploy, public launch

@@ -53,7 +53,7 @@ def _run_youtube(
         return SourceResult(frames, client.units_used)
 
 
-# plan(8) adds `"bluesky": _run_bluesky` here; the runner below needs no changes.
+# Register new sources here (a second platform is deferred, D16); the runner needs no changes.
 SOURCES: Mapping[str, SourceFn] = {"youtube": _run_youtube}
 
 

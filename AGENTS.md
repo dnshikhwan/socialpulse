@@ -5,12 +5,12 @@ Shared instructions for every AI coding agent working in this repo (Claude Code,
 
 ## Source of truth
 
-- **`PROJECT_BLUEPRINT.md`** holds the architecture, decision log (D1–D14), roadmap, and risks. Read §0 before making design choices. Do not silently contradict a decision — propose a change and update the decision log if the human agrees.
+- **`PROJECT_BLUEPRINT.md`** holds the architecture, decision log (D1–D16), roadmap, and risks. Read §0 before making design choices. Do not silently contradict a decision — propose a change and update the decision log if the human agrees.
 - **GitHub Issues** hold the implementation plans (one issue ≈ one day of work). The issue you're working on is the spec for the session — see "Development workflow" below.
 
 ## Project in one paragraph
 
-Daily pipeline that ingests YouTube Data API v3 + Bluesky public API stats and comments for tracked top creators (`config/tracked_accounts.yml`), writes date-partitioned Parquet to a lake (local folder in dev, GCS in prod) with Polars, models Bronze → Silver → Gold with dbt + DuckDB, enriches comments incrementally with Gemini (tags + pgvector embeddings), and serves a public 3-tab Streamlit app with a Hybrid Text-to-SQL + RAG Copilot. Orchestrated by Dagster, deployed with Docker Compose on a Terraform-provisioned GCE VM at `socialpulse.danishikhwan.dev`.
+Daily pipeline that ingests YouTube Data API v3 stats and comments (a second platform is deferred, D16) for tracked top creators (`config/tracked_accounts.yml`), writes date-partitioned Parquet to a lake (local folder in dev, GCS in prod) with Polars, models Bronze → Silver → Gold with dbt + DuckDB, enriches comments incrementally with Gemini (tags + pgvector embeddings), and serves a public 3-tab Streamlit app with a Hybrid Text-to-SQL + RAG Copilot. Orchestrated by Dagster, deployed with Docker Compose on a Terraform-provisioned GCE VM at `socialpulse.danishikhwan.dev`.
 
 ## Stack
 
