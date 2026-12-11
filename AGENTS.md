@@ -35,7 +35,13 @@ uv sync                                   # install deps
 uv run ruff check . && uv run ruff format --check .
 uv run pytest
 uv run python -m socialpulse.ingestion.run [--sources youtube] [--dry-run]  # daily ingestion
+uv run python scripts/sync_creator_seed.py [--check]   # regenerate dbt creators seed from tracked_accounts.yml
+uv run python scripts/make_sample_lake.py              # synthetic 3-day lake -> ./data/sample_lake
+uv run dbt deps  --project-dir warehouse/dbt_socialpulse --profiles-dir warehouse/dbt_socialpulse
 uv run dbt build --project-dir warehouse/dbt_socialpulse --profiles-dir warehouse/dbt_socialpulse
+# dbt reads LAKE_URI (default file://./data/lake) and DUCKDB_PATH (default data/warehouse.duckdb);
+# run it from the repo root (relative paths resolve from the cwd). On the sample lake:
+#   LAKE_URI=file://./data/sample_lake DUCKDB_PATH=data/sample_warehouse.duckdb uv run dbt build ...
 uv run dagster dev -m socialpulse.orchestration.definitions
 uv run streamlit run src/socialpulse/app/main.py
 docker compose up -d                      # full local stack

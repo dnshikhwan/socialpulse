@@ -35,6 +35,8 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [dependency-groups]
 dev = [
+    "dbt-core>=1.12.8",
+    "dbt-duckdb>=1.11.1",
     "pytest>=9.2.0",
     "respx>=0.23.1",
     "ruff>=0.17.6",

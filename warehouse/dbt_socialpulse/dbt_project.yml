@@ -1,0 +1,29 @@
+name: socialpulse
+version: "1.0.0"
+config-version: 2
+profile: socialpulse
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+clean-targets: ["target", "dbt_packages"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+models:
+  socialpulse:
+    staging:
+      # Silver: thin, deduplicated views over the Bronze Parquet files.
+      +materialized: view
+      +schema: silver
+    marts:
+      # Gold: tables, so the app reads precomputed metrics and no Parquet paths.
+      +materialized: table
+      +schema: gold
+
+seeds:
+  socialpulse:
+    # Raw config copy; the app should use dim_creator, so keep it out of gold.
+    +schema: silver

@@ -28,6 +28,7 @@ data/
 warehouse/dbt_socialpulse/target/
 warehouse/dbt_socialpulse/dbt_packages/
 warehouse/dbt_socialpulse/logs/
+warehouse/dbt_socialpulse/.user.yml
 
 # Dagster
 .dagster_home/
