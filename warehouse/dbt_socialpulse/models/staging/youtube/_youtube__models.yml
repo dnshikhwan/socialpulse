@@ -1,0 +1,60 @@
+version: 2
+
+models:
+  - name: stg_youtube__channels
+    description: Silver channel snapshots, deduplicated to one row per channel per day.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+              combination_of_columns: [channel_id, snapshot_date]
+    columns:
+      - name: channel_id
+        data_tests: [not_null]
+      - name: snapshot_date
+        data_tests: [not_null]
+      - name: subscriber_count
+        data_tests: [non_negative]
+      - name: view_count
+        data_tests: [non_negative]
+      - name: video_count
+        data_tests: [non_negative]
+
+  - name: stg_youtube__videos
+    description: Silver video snapshots, deduplicated to one row per video per day.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+              combination_of_columns: [video_id, snapshot_date]
+    columns:
+      - name: video_id
+        data_tests: [not_null]
+      - name: channel_id
+        data_tests: [not_null]
+      - name: snapshot_date
+        data_tests: [not_null]
+      - name: published_at
+        data_tests: [not_null]
+      - name: view_count
+        data_tests: [not_null, non_negative]
+      - name: like_count
+        data_tests: [non_negative]
+      - name: comment_count
+        data_tests: [non_negative]
+
+  - name: stg_youtube__comments
+    description: Silver comment snapshots, deduplicated to one row per comment per day.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+              combination_of_columns: [comment_id, snapshot_date]
+    columns:
+      - name: comment_id
+        data_tests: [not_null]
+      - name: video_id
+        data_tests: [not_null]
+      - name: content_hash
+        data_tests: [not_null]
+      - name: snapshot_date
+        data_tests: [not_null]
+      - name: like_count
+        data_tests: [non_negative]

@@ -5,12 +5,12 @@ Shared instructions for every AI coding agent working in this repo (Claude Code,
 
 ## Source of truth
 
-- **`PROJECT_BLUEPRINT.md`** holds the architecture, decision log (D1–D14), roadmap, and risks. Read §0 before making design choices. Do not silently contradict a decision — propose a change and update the decision log if the human agrees.
-- **`docs/PROGRESS.md`** is the hand-off log between agents/tools. Read it at the start of a session; append a short entry (date, what changed, what's next, open issues) at the end of any session that changes code.
+- **`PROJECT_BLUEPRINT.md`** holds the architecture, decision log (D1–D16), roadmap, and risks. Read §0 before making design choices. Do not silently contradict a decision — propose a change and update the decision log if the human agrees.
+- **GitHub Issues** hold the implementation plans (one issue ≈ one day of work). The issue you're working on is the spec for the session — see "Development workflow" below.
 
 ## Project in one paragraph
 
-Daily pipeline that ingests YouTube Data API v3 + Bluesky public API stats and comments for tracked top creators (`config/tracked_accounts.yml`), writes date-partitioned Parquet to a lake (local folder in dev, GCS in prod) with Polars, models Bronze → Silver → Gold with dbt + DuckDB, enriches comments incrementally with Gemini (tags + pgvector embeddings), and serves a public 3-tab Streamlit app with a Hybrid Text-to-SQL + RAG Copilot. Orchestrated by Dagster, deployed with Docker Compose on a Terraform-provisioned GCE VM at `socialpulse.danishikhwan.dev`.
+Daily pipeline that ingests YouTube Data API v3 stats and comments (a second platform is deferred, D16) for tracked top creators (`config/tracked_accounts.yml`), writes date-partitioned Parquet to a lake (local folder in dev, GCS in prod) with Polars, models Bronze → Silver → Gold with dbt + DuckDB, enriches comments incrementally with Gemini (tags + pgvector embeddings), and serves a public 3-tab Streamlit app with a Hybrid Text-to-SQL + RAG Copilot. Orchestrated by Dagster, deployed with Docker Compose on a Terraform-provisioned GCE VM at `socialpulse.danishikhwan.dev`.
 
 ## Stack
 
@@ -34,7 +34,14 @@ benchmarks/  tests/  docs/
 uv sync                                   # install deps
 uv run ruff check . && uv run ruff format --check .
 uv run pytest
+uv run python -m socialpulse.ingestion.run [--sources youtube] [--dry-run]  # daily ingestion
+uv run python scripts/sync_creator_seed.py [--check]   # regenerate dbt creators seed from tracked_accounts.yml
+uv run python scripts/make_sample_lake.py              # synthetic 3-day lake -> ./data/sample_lake
+uv run dbt deps  --project-dir warehouse/dbt_socialpulse --profiles-dir warehouse/dbt_socialpulse
 uv run dbt build --project-dir warehouse/dbt_socialpulse --profiles-dir warehouse/dbt_socialpulse
+# dbt reads LAKE_URI (default file://./data/lake) and DUCKDB_PATH (default data/warehouse.duckdb);
+# run it from the repo root (relative paths resolve from the cwd). On the sample lake:
+#   LAKE_URI=file://./data/sample_lake DUCKDB_PATH=data/sample_warehouse.duckdb uv run dbt build ...
 uv run dagster dev -m socialpulse.orchestration.definitions
 uv run streamlit run src/socialpulse/app/main.py
 docker compose up -d                      # full local stack
@@ -62,7 +69,38 @@ The dev machine is **Windows**; the server is **Linux**. Write cross-platform Py
 - Don't run `terraform apply`, push to `main`, or deploy without the human asking.
 - Don't add new services/major dependencies without noting the decision in `PROJECT_BLUEPRINT.md` §0.
 
-## Git
+## Development workflow
 
-- Branch per feature (`feat/…`, `fix/…`, `chore/…`); small commits with imperative messages.
-- CI (`ruff`, `pytest`, `dbt build` on sample data, `terraform validate`) must pass before merging.
+Repo: `dnshikhwan/socialpulse`. The **`dev-workflow` skill** automates the steps below in both tools: shared instructions in `.agents/skills/dev-workflow/SKILL.md` (read directly by Antigravity), with a stub in `.claude/skills/dev-workflow/` for Claude Code (`/dev-workflow start <n> | pr | new-issue`).
+
+### Branches
+- `main` — released/deployed code only. Updated once per phase via a release PR from `develop`.
+- `develop` — **default branch**, integration branch. All feature branches start here and merge back here.
+- Feature branch: `<type>/<issue#>-<kebab-slug>`, e.g. `feat/3-youtube-extractor`, `infra/5-terraform-gcs`.
+- Types: `feat`, `fix`, `infra`, `docs`, `test`, `refactor`, `chore`.
+
+### Issues (plans)
+- One issue per plan, ~1 day of work, created from the **Implementation plan** template.
+- Title: `plan(N)- <short imperative summary>` — e.g. `plan(3)- Build YouTube extractor with comment sampling`. `N` is a plan number running 1, 2, 3… across the whole project (independent of phase and of the GitHub issue #). Non-plan issues (bugs, chores found later) use a plain title.
+- Branch and PR names use the **GitHub issue #**, not the plan number (e.g. plan(3) might be issue #5 → `feat/5-youtube-extractor`).
+- Labels: exactly one phase (`phase-1`…`phase-4`) + one type (`type:feature`, `type:infra`, `type:docs`, `type:bug`, `type:chore`); add `blocked` when waiting on another issue or external setup.
+- Milestone: the phase, e.g. `Phase 1 - Ingestion & Warehouse`.
+- Dependencies: write `Depends on #N` in the body.
+
+### Commits & PRs
+- Commits: Conventional Commits — `<type>(<scope>): <summary>`, imperative, lowercase summary. Scopes: `ingestion`, `warehouse`, `ai`, `app`, `orchestration`, `infra`, `ci`, `docs`, `repo`.
+- PR title: `<type>(<scope>): <summary> (#<issue>)`, e.g. `feat(ingestion): YouTube extractor with comment sampling (#3)`.
+- PR body: fill in `.github/pull_request_template.md`; must contain `Closes #<issue>`.
+- PRs target `develop` and are **squash merged** (the PR title becomes the commit message).
+- Release: PR `develop` → `main` titled `release: Phase N - <name>`, merged with a merge commit.
+- Agents open PRs but **do not merge** them — the human reviews and merges.
+
+### Daily loop
+1. `gh issue list --milestone "<phase>" --state open` → pick the lowest-numbered issue that isn't `blocked` and whose dependencies are closed.
+2. `git switch develop && git pull` → `git switch -c <type>/<n>-<slug>`.
+3. Implement the plan; tick the issue's checkboxes as tasks complete (`gh issue edit` or the web UI).
+4. Run `ruff` + `pytest` (and `dbt build` / `terraform validate` when touched).
+5. Push and open the PR per the format above.
+6. **Stopping mid-issue?** Leave a hand-off comment on the issue: what's done, what's next, any surprises. The next session (any tool) reads the issue + its comments first.
+7. **Finishing an issue?** Teach the human what was built and why (this is a resume project) — follow "Teach-back" in the `dev-workflow` skill.
+- CI must pass before merging.

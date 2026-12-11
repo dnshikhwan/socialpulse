@@ -1,0 +1,88 @@
+version: 2
+
+models:
+  - name: dim_creator
+    description: Tracked creators and their platform IDs. Grain is creator_slug.
+    columns:
+      - name: creator_slug
+        data_tests: [unique, not_null]
+      - name: display_name
+        data_tests: [not_null]
+      - name: youtube_channel_id
+        data_tests: [unique]
+
+  - name: fct_channel_daily
+    description: >
+      YouTube channel statistics per day. Grain is (channel_id, snapshot_date).
+      Deltas compare against the previous calendar day only and are null after a missed day.
+      They can be negative (YouTube removes spam views; subscriber counts are rounded).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+              combination_of_columns: [channel_id, snapshot_date]
+    columns:
+      - name: creator_slug
+        description: Null if the channel is no longer listed in tracked_accounts.yml.
+      - name: channel_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_creator')
+                field: youtube_channel_id
+              config:
+                # A creator removed from the config still has history in the lake; flag it
+                # without blocking the whole build.
+                severity: warn
+      - name: snapshot_date
+        data_tests: [not_null]
+      - name: subscriber_count
+        data_tests: [not_null, non_negative]
+      - name: view_count
+        data_tests: [not_null, non_negative]
+      - name: video_count
+        data_tests: [not_null, non_negative]
+
+  - name: fct_video_daily
+    description: >
+      YouTube video statistics per day for videos within the ingestion lookback window.
+      Grain is (video_id, snapshot_date).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+              combination_of_columns: [video_id, snapshot_date]
+    columns:
+      - name: video_id
+        data_tests: [not_null]
+      - name: channel_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_creator')
+                field: youtube_channel_id
+              config:
+                severity: warn
+      - name: snapshot_date
+        data_tests: [not_null]
+      - name: view_count
+        data_tests: [not_null, non_negative]
+      - name: like_count
+        data_tests: [non_negative]
+      - name: comment_count
+        data_tests: [non_negative]
+      - name: hours_since_publish
+        data_tests: [not_null, non_negative]
+      - name: is_live
+        description: True while the video is a live stream or upcoming premiere (zero duration).
+        data_tests: [not_null]
+      - name: engagement_rate
+        description: >
+          (likes + comments) / views. Null when likes are hidden, views are 0, or the video is live.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+              config:
+                where: like_count is not null

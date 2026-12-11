@@ -1,7 +1,7 @@
 # SocialPulse AI — Automated Social Media Analytics & AI Growth Platform
 
 > **Target Roles:** Junior Data Engineer · Analytics Engineer · AI Data Engineer · Junior DevOps / Platform Engineer
-> **Core Idea:** An end-to-end **Data Engineering + AI + DevOps** platform that pulls social media statistics and audience comments for **top creators (MrBeast, IShowSpeed, …)** every day (**YouTube + Bluesky**, free official APIs), turns them into clean historical analytics, and powers an **AI Growth Copilot + Automated Alerts** inside a **publicly deployed web app on Google Cloud** that recruiters can open from a LinkedIn post.
+> **Core Idea:** An end-to-end **Data Engineering + AI + DevOps** platform that pulls social media statistics and audience comments for **top creators (MrBeast, IShowSpeed, …)** every day (**YouTube** via its free official API; a second platform is deferred, see D16), turns them into clean historical analytics, and powers an **AI Growth Copilot + Automated Alerts** inside a **publicly deployed web app on Google Cloud** that recruiters can open from a LinkedIn post.
 > **Repo:** https://github.com/dnshikhwan/socialpulse · **Live (planned):** https://socialpulse.danishikhwan.dev
 
 ---
@@ -19,11 +19,13 @@
 | D7 | Vector store | **PostgreSQL + pgvector**, same Postgres instance also stores Dagster run history and Copilot usage counters | One Postgres does three jobs; keeps a real reason for it to exist. Copilot merges SQL (DuckDB) + vector (Postgres) results in Python. |
 | D8 | Incremental AI key | **`(comment_id, content_hash)`** | `comment_id` alone misses edits; hash alone wrongly skips identical comments from different people. |
 | D9 | Public Copilot access | **Anyone, with limits** — cached starter prompts (0 tokens), per-visitor cap, global daily cap → friendly "demo limit reached" | Recruiters get the full experience; Gemini quota can't be drained. |
-| D10 | History bootstrap | **Daily ingestion starts in Week 1 via a scheduled GitHub Actions job writing to GCS**, before the VM exists | APIs only return *current* numbers — history can't be backfilled, so the clock must start early. Dagster takes over in Phase 2. |
+| D10 | History bootstrap | **Daily ingestion starts in Week 1 via a scheduled GitHub Actions job writing to GCS**, before the VM exists | APIs only return *current* numbers — history can't be backfilled, so the clock must start early. Dagster takes over in Phase 2. **History collection started 2026-12-06** (first successful run). |
 | D11 | Agent instructions | **`AGENTS.md`** is the single source; `CLAUDE.md` contains only `@AGENTS.md` | Works with both Claude Code and Antigravity without drift. |
 | D12 | Tracked accounts | **Top creators** — starting with **MrBeast** and **IShowSpeed** on YouTube — listed in a config file (`config/tracked_accounts.yml`), not hard-coded | Recognizable names make the demo instantly interesting; adding/removing a creator is a one-line change. |
 | D13 | Comment sampling | Per video published in the last 30 days: up to **300 top comments** (`order=relevance`) per day | Mega-creators get 100k+ comments per video — fetching all would blow the YouTube quota and Gemini free-tier limits. Sampling top comments still captures what the audience is saying. |
 | D14 | Public URL | **`socialpulse.danishikhwan.dev`** (A record → VM static IP), HTTPS via Caddy + Let's Encrypt | Own domain looks professional; `.dev` requires HTTPS, which Caddy handles automatically. |
+| D15 | GCS access from Python | **`gcsfs` (via `fsspec`) for `gs://` reads/writes** in `lake.py`; Polars only does the Parquet encoding | Polars' built-in `object_store` client can't read Workload Identity Federation (`external_account`) credentials, which D10's keyless GitHub Actions job uses. `gcsfs` goes through google-auth, which supports WIF and local `gcloud` ADC. Found when the first CI run failed with `unknown variant external_account`. |
+| D16 | Second platform | **Bluesky deferred; YouTube is the only source for now.** A second platform may be added later as a new plan | Checked in plan(8) (#9): MrBeast and IShowSpeed have no genuine Bluesky accounts (`mrbeast.bsky.social` has 0 posts, `ishowspeed.bsky.social` is suspended), and Bluesky's audience is a poor fit for a Malaysian-focused demo. Big Malaysian platforms (TikTok, Instagram, Facebook, X) have no free public read API; Reddit or Telegram public channels are the realistic candidates. The `bluesky/*` Bronze schemas and the `bluesky_handle` config field stay as unused placeholders until a decision is made. |
 
 ---
 
@@ -35,7 +37,6 @@ Creators, brands, and developers post content every day—but platform analytics
 
 1. **Automated Daily Social Data Collection (Free Official APIs):**
    - **YouTube Data API v3:** Channel subscribers, total views, video views/likes/comments, publish timestamps, descriptions, and **viewer comments**.
-   - **Bluesky public API (AT Protocol, `public.api.bsky.app`):** Profile followers, post likes/reposts/replies, and post/reply text — no auth needed for public reads.
 2. **Fast Processing & Lakehouse Storage (`Polars` + Parquet on GCS):** Polars cleans nested API JSON, enforces schemas, hashes comment text, and writes date-partitioned **Parquet** to **Google Cloud Storage**.
 3. **Historical Analytics Warehouse (`dbt Core` + `DuckDB`, BigQuery-ready):** A tested **Bronze → Silver → Gold** warehouse tracking daily follower growth, engagement rates, viral velocity, and best posting days/hours.
 4. **Actionable AI Layer (Gemini — Not Just a Chatbot Wrapper):**
@@ -51,7 +52,7 @@ Creators, brands, and developers post content every day—but platform analytics
 
 | Concept | Tool We Use | Plain-English Meaning |
 |---|---|---|
-| **Ingestion** | Python + **Polars** | Pulling stats & comments from YouTube/Bluesky, cleaning them in memory, saving as **Parquet**. |
+| **Ingestion** | Python + **Polars** | Pulling stats & comments from YouTube, cleaning them in memory, saving as **Parquet**. |
 | **Why Polars?** | **Polars** (Rust) | Multi-threaded, lower RAM than pandas, **lazy evaluation** optimizes the whole query before running it. |
 | **Data Lake** | **Google Cloud Storage** | Cloud "hard drive" keeping every daily snapshot so history can be re-processed anytime. |
 | **Medallion Architecture** | Bronze → Silver → Gold | **Bronze:** raw daily snapshots. **Silver:** cleaned, typed, deduplicated. **Gold:** business tables (`engagement_rate`, `follower_growth_7d`, `top_comment_requests`). |
@@ -74,7 +75,6 @@ Creators, brands, and developers post content every day—but platform analytics
 flowchart TB
     subgraph Sources["1. Social APIs (free, official)"]
         YT["YouTube Data API v3"]
-        BSKY["Bluesky public API"]
     end
 
     subgraph Lake["2. Ingestion & Lake (Bronze)"]
@@ -105,7 +105,7 @@ flowchart TB
         GHA["GitHub Actions (CI + build to Artifact Registry + deploy)"]
     end
 
-    YT & BSKY --> POL --> GCS
+    YT --> POL --> GCS
     GCS --> DBT --> SERVE --> APP
     GCS --> ENR --> PG
     ENR <--> GEM
@@ -179,14 +179,14 @@ socialpulse/
 ├── Caddyfile
 ├── pyproject.toml                # uv-managed deps
 ├── .env.example
-├── config/tracked_accounts.yml   # Creators to track (YouTube channel IDs, Bluesky handles)
+├── config/tracked_accounts.yml   # Creators to track (YouTube handles / channel IDs)
 ├── .github/workflows/
 │   ├── ci.yml                    # ruff, pytest, dbt build (sample data), terraform fmt/validate, docker build
 │   ├── deploy.yml                # on main: build → Artifact Registry → deploy to VM
 │   └── bootstrap-ingest.yml      # Phase 1 daily cron ingestion to GCS (retired after Phase 2)
 ├── src/socialpulse/
 │   ├── config.py                 # Settings from env (pydantic-settings)
-│   ├── ingestion/                # youtube_client.py, bluesky_client.py, processor.py, lake.py
+│   ├── ingestion/                # youtube_client.py, processor.py, lake.py
 │   ├── ai/                       # llm_client.py, enricher.py, embeddings.py, copilot.py, sql_guard.py, digest.py, usage_limits.py
 │   ├── orchestration/            # Dagster definitions, assets, schedules, sensors, alerts
 │   └── app/                      # Streamlit app (main.py + tabs/)
@@ -205,7 +205,7 @@ Each phase lists **Core** (must ship) and **Stretch** (if time allows).
 ### Phase 1 — Ingestion, Lake & Warehouse (Week 1)
 - **Core:**
   - Repo setup: `uv`, `ruff`, `pytest`, `AGENTS.md`, `.env.example`.
-  - Polars extractors for YouTube (use the channel's **uploads playlist** via `playlistItems`, never `search.list` — 100 quota units per call) and Bluesky.
+  - Polars extractors for YouTube (use the channel's **uploads playlist** via `playlistItems`, never `search.list` — 100 quota units per call). A second platform is deferred (D16).
   - Lake writer for local folder + GCS (`LAKE_URI`).
   - **Minimal Terraform:** GCS bucket + ingestion service account (+ Terraform state bucket).
   - **`bootstrap-ingest.yml`:** daily GitHub Actions cron writing to GCS — **history starts accumulating this week.**
@@ -266,7 +266,7 @@ Guardrails: Terraform-managed **billing budget alert** (e.g. at $10 / $25 / $40)
 > `#DataEngineering #DevOps #Polars #dbt #Dagster #GCP #AI #Terraform`
 
 ### Resume Bullets (fill X/Y with measured numbers)
-- *Built and deployed **SocialPulse AI** on **GCP**, an automated social analytics + AI platform (**Polars, dbt, DuckDB, Dagster, pgvector, Gemini**) ingesting YouTube and Bluesky APIs daily into a partitioned Parquet lake on GCS with idempotent re-runs and gated `dbt` data-quality tests.*
+- *Built and deployed **SocialPulse AI** on **GCP**, an automated social analytics + AI platform (**Polars, dbt, DuckDB, Dagster, pgvector, Gemini**) ingesting the YouTube Data API daily into a partitioned Parquet lake on GCS with idempotent re-runs and gated `dbt` data-quality tests.*
 - *Benchmarked Polars lazy transformations against pandas, achieving X× faster processing and Y% lower peak memory on a 10M-row dataset.*
 - *Engineered a Hybrid **Text-to-SQL + RAG** copilot with read-only SQL validation, response caching, and per-user/global usage caps; content hashing eliminated redundant LLM and embedding calls.*
 - *Provisioned infrastructure with **Terraform** and automated CI/CD with **GitHub Actions** (keyless Workload Identity Federation), Docker Compose deployments, and Discord alerting.*
@@ -280,7 +280,7 @@ Guardrails: Terraform-managed **billing budget alert** (e.g. at $10 / $25 / $40)
 | **History can't be backfilled** (APIs return current values only) | D10: bootstrap ingestion in Week 1. |
 | **YouTube API data-retention policy** (stored API data must be refreshed or deleted within a time window — reportedly 30 days) | **Verify the current YouTube API Services Developer Policies before launch.** Planned: retention job deletes raw comment text/embeddings past the window; keep only aggregated, anonymized metrics if the policy allows. |
 | YouTube quota (10,000 units/day) | Uploads playlist + batched `videos.list` (50 IDs/call); never `search.list`; comment sampling cap (D13). |
-| Creators may not be on Bluesky (MrBeast / IShowSpeed handles unverified) | **Verify handles before adding.** Bluesky tracking is per-account optional; if the headline creators aren't there, track a few prominent Bluesky accounts separately and keep the cross-platform comparison for creators who are on both. |
+| ~~Creators may not be on Bluesky~~ | **Resolved (D16):** verified in plan(8) that they aren't; Bluesky deferred. Verify handles the same way before adding any future platform. |
 | Mega-creator comment volume vs. Gemini free tier | D13 cap + batch many comments per Gemini request; enricher stops gracefully at a daily token budget and resumes next run. |
 | Gemini free-tier rate limits | Batch + backoff in enricher; incremental hashing; Copilot caches & caps. |
 | Copilot prompt injection / unsafe SQL | Read-only DB, `sqlglot` SELECT-only allow-list, `LIMIT`, timeout; comments treated as data, never instructions. |

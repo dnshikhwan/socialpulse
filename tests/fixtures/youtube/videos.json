@@ -1,0 +1,74 @@
+{
+  "kind": "youtube#fixture",
+  "items": [
+    {
+      "kind": "youtube#video",
+      "etag": "rMboCyfOH1LGNkUAPq3BXLrddMo",
+      "id": "34zsuyQn_W0",
+      "snippet": {
+        "publishedAt": "2026-12-04T17:00:54Z",
+        "channelId": "UCX6OQ3DkcsbYNE6H8uQQuVA",
+        "title": "Angry Birds in Real Life",
+        "description": "GET YOUR TICKETS NOW. MOVIE IN THEATERS DECEMBER 23RD",
+        "channelTitle": "MrBeast",
+        "defaultLanguage": "en",
+        "defaultAudioLanguage": "en"
+      },
+      "contentDetails": {
+        "duration": "PT57S"
+      },
+      "statistics": {
+        "viewCount": "5693680",
+        "likeCount": "163474",
+        "favoriteCount": "0",
+        "commentCount": "6283"
+      }
+    },
+    {
+      "kind": "youtube#video",
+      "etag": "davQQ5wEEcpdlxNUxTEoRZ5UOy8",
+      "id": "K1hX54cdhA8",
+      "snippet": {
+        "publishedAt": "2026-11-30T17:00:23Z",
+        "channelId": "UCX6OQ3DkcsbYNE6H8uQQuVA",
+        "title": "Can Arnold Schwarzenegger Guess the Weight?",
+        "description": "",
+        "channelTitle": "MrBeast",
+        "defaultLanguage": "en",
+        "defaultAudioLanguage": "en"
+      },
+      "contentDetails": {
+        "duration": "PT1M2S"
+      },
+      "statistics": {
+        "viewCount": "70478508",
+        "likeCount": "1766824",
+        "favoriteCount": "0",
+        "commentCount": "11698"
+      }
+    },
+    {
+      "kind": "youtube#video",
+      "etag": "gXdOcT1F9NGnARNptMgHOt38qB8",
+      "id": "6C-xmYnZ_Rc",
+      "snippet": {
+        "publishedAt": "2026-11-28T17:00:01Z",
+        "channelId": "UCX6OQ3DkcsbYNE6H8uQQuVA",
+        "title": "Drive Around Earth In Lamborghini, Keep It!",
+        "description": "Want a chance to win this Lambo? Download Whatnot, follow me so you get notified when the 100 car giveaway stream starts. We’re streaming live at 11/29 at 2 PM ET and when we hit 1M viewers we’re givi",
+        "channelTitle": "MrBeast",
+        "defaultLanguage": "en",
+        "defaultAudioLanguage": "en"
+      },
+      "contentDetails": {
+        "duration": "PT49M40S"
+      },
+      "statistics": {
+        "viewCount": "121683072",
+        "likeCount": "1592182",
+        "favoriteCount": "0",
+        "commentCount": "80412"
+      }
+    }
+  ]
+}

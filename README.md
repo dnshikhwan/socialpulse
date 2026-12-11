@@ -11,7 +11,7 @@ An end-to-end **Data Engineering + AI + DevOps** project: daily ingestion → Pa
 
 ## Features
 
-- **Daily growth tracking.** Subscribers, views, likes and comments from the **YouTube Data API v3** and **Bluesky** public API, snapshotted daily so growth can be measured over time.
+- **Daily growth tracking.** Subscribers, views, likes and comments from the **YouTube Data API v3**, snapshotted daily so growth can be measured over time.
 - **Creator dashboard.** Growth trends, engagement rates, best posting days and hours, audience sentiment, and creator-vs-creator comparison.
 - **AI Growth Copilot (Text-to-SQL + RAG).** Ask *"Which MrBeast video had the highest engagement this month, and why did viewers like it?"* Exact numbers come from read-only SQL, the *why* comes from retrieved comments, and an **Under the Hood** panel shows the SQL, sources and token cost.
 - **AI comment tagging.** Comments are classified as question, content request, praise or criticism, with sentiment and topic. Content hashing means each comment is only ever processed once.
@@ -23,7 +23,6 @@ An end-to-end **Data Engineering + AI + DevOps** project: daily ingestion → Pa
 ```mermaid
 flowchart LR
     YT["YouTube API"] --> POL["Polars ingestion"]
-    BS["Bluesky API"] --> POL
     POL --> GCS[("GCS Parquet lake - Bronze")]
     GCS --> DBT["dbt + DuckDB - Silver to Gold + tests"]
     GCS --> AI["Gemini enricher"]
@@ -42,7 +41,7 @@ The full design, decision log, and trade-offs are in **[PROJECT_BLUEPRINT.md](PR
 
 | Layer | Tools |
 |---|---|
-| Ingestion | Python 3.12, **Polars**, YouTube Data API v3, Bluesky (AT Protocol) |
+| Ingestion | Python 3.12, **Polars**, YouTube Data API v3 |
 | Storage | **Google Cloud Storage** (date-partitioned Parquet) |
 | Warehouse | **dbt Core** + **DuckDB** (BigQuery-ready) |
 | Orchestration | **Dagster** |
@@ -62,7 +61,7 @@ The full design, decision log, and trade-offs are in **[PROJECT_BLUEPRINT.md](PR
 ## Roadmap
 
 - [x] Planning, architecture and decision log
-- [ ] **Phase 1:** YouTube + Bluesky ingestion, GCS lake, dbt warehouse, daily bootstrap collection
+- [ ] **Phase 1:** YouTube ingestion, GCS lake, dbt warehouse, daily bootstrap collection
 - [ ] **Phase 2:** Dagster orchestration, quality gates, Discord alerts
 - [ ] **Phase 3:** Gemini comment enrichment, pgvector, Hybrid Copilot, Streamlit app
 - [ ] **Phase 4:** Terraform on GCP, CI/CD deploy, public launch
@@ -79,13 +78,65 @@ uv sync
 docker compose up -d        # full local stack
 ```
 
+Run the daily ingestion (writes Bronze Parquet partitions to `LAKE_URI`, `./data/lake` by default):
+
+```bash
+uv run python -m socialpulse.ingestion.run                    # all sources, partition = today (UTC)
+uv run python -m socialpulse.ingestion.run --sources youtube  # a subset of sources
+uv run python -m socialpulse.ingestion.run --dry-run          # fetch + validate, write nothing
+```
+
+APIs only return *current* values, so `--date` is refused unless it is today; pass
+`--allow-past-date` to deliberately label a partition with another date. The last line of
+stdout is a JSON summary (date, rows per entity, YouTube quota units, duration, failures), and
+the exit code is non-zero if any source failed.
+
+### Warehouse (dbt + DuckDB)
+
+`warehouse/dbt_socialpulse/` models the Bronze Parquet lake into a DuckDB file
+(`data/warehouse.duckdb` by default): **Silver** views (`silver.stg_youtube__*`, typed and
+deduplicated to one row per entity per day) and **Gold** tables (`gold.dim_creator`,
+`gold.fct_channel_daily`, `gold.fct_video_daily`) with day-over-day deltas, 7-day subscriber
+growth, engagement rate and viral velocity. `dbt build` runs the models and 55 data tests
+(grain uniqueness, not-null keys, non-negative counts, engagement rate within 0–1, relationships).
+
+```bash
+uv run python scripts/make_sample_lake.py   # synthetic 3-day lake in ./data/sample_lake
+export LAKE_URI=file://./data/sample_lake DUCKDB_PATH=data/sample_warehouse.duckdb
+uv run dbt deps  --project-dir warehouse/dbt_socialpulse --profiles-dir warehouse/dbt_socialpulse
+uv run dbt build --project-dir warehouse/dbt_socialpulse --profiles-dir warehouse/dbt_socialpulse
+```
+
+Run dbt from the repo root. Without the exports it reads the real lake at `./data/lake`. The
+`creators` seed is generated from `config/tracked_accounts.yml` by `scripts/sync_creator_seed.py`;
+CI fails if the two drift apart.
+
+### Daily bootstrap collection (GitHub Actions)
+
+Until Dagster takes over (Phase 4), `.github/workflows/bootstrap-ingest.yml` runs the ingestion
+every day at 00:17 UTC and writes Bronze partitions to the GCS lake
+(`gs://<LAKE_BUCKET>/bronze/<source>/<entity>/date=YYYY-MM-DD/part.parquet`). It authenticates
+keylessly through Workload Identity Federation (see `infra/terraform/README.md`) and needs the
+repository secret `YOUTUBE_API_KEY` plus the variables `GCP_WIF_PROVIDER`, `GCP_INGEST_SA` and
+`LAKE_BUCKET`. The run's JSON summary appears on the workflow run page.
+
+Trigger it manually: `gh workflow run bootstrap-ingest.yml` (add `--ref <branch>` to test a
+branch), or use the **Run workflow** button on the Actions tab. Check the result with
+`gcloud storage ls gs://<LAKE_BUCKET>/bronze/youtube/channels/`.
+
+> GitHub **pauses scheduled workflows after 60 days without repository activity**. If the
+> daily runs stop, make any commit or re-enable the workflow in the Actions tab.
+
 ## Repository Guide
 
 | Path | Purpose |
 |---|---|
 | `PROJECT_BLUEPRINT.md` | Architecture, decisions, roadmap, risks |
 | `AGENTS.md` / `CLAUDE.md` | Instructions for AI coding agents working on this repo |
-| `docs/PROGRESS.md` | Development progress log |
+| `warehouse/dbt_socialpulse/` | dbt project: Bronze sources, Silver staging, Gold marts, tests |
+| `scripts/` | Dev tools: sample lake generator, creator seed sync |
+| `.github/` | Issue (plan) and PR templates |
+| `.agents/skills/dev-workflow/` | Issue → branch → PR workflow skill (Antigravity + Claude Code via `.claude/skills/` stub) |
 
 ## Author
 
