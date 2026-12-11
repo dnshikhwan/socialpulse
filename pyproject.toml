@@ -5,6 +5,11 @@ description = "Daily creator analytics pipeline for YouTube and Bluesky with an 
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "dagster>=1.13.33",
+    "dagster-dbt>=0.29.33",
+    "dagster-webserver>=1.13.33",
+    "dbt-core>=1.12.8",
+    "dbt-duckdb>=1.11.1",
     "fsspec>=2026.9.0",
     "gcsfs>=2026.10.1",
     "httpx>=0.29.0",
@@ -35,8 +40,6 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [dependency-groups]
 dev = [
-    "dbt-core>=1.12.8",
-    "dbt-duckdb>=1.11.1",
     "pytest>=9.2.0",
     "respx>=0.23.1",
     "ruff>=0.17.6",

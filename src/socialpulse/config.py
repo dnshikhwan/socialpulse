@@ -1,5 +1,6 @@
 """Application settings, loaded from environment variables and an optional `.env` file."""
 
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
@@ -23,6 +24,11 @@ class Settings(BaseSettings):
     comment_sample_per_video: PositiveInt = 300
     video_lookback_days: PositiveInt = 30
     log_level: str = "INFO"
+    # dbt's DuckDB warehouse file (also read by dbt's profiles.yml as DUCKDB_PATH)
+    duckdb_path: Path = Path("data/warehouse.duckdb")
+    # First Dagster ingestion partition: the first local run. Past days can never be filled
+    # (APIs return current values only), so an earlier start would show permanent gaps.
+    dagster_partitions_start: date = date(2026, 12, 11)
 
 
 @lru_cache
