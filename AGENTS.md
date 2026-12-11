@@ -42,7 +42,12 @@ uv run dbt build --project-dir warehouse/dbt_socialpulse --profiles-dir warehous
 # dbt reads LAKE_URI (default file://./data/lake) and DUCKDB_PATH (default data/warehouse.duckdb);
 # run it from the repo root (relative paths resolve from the cwd). On the sample lake:
 #   LAKE_URI=file://./data/sample_lake DUCKDB_PATH=data/sample_warehouse.duckdb uv run dbt build ...
-uv run dagster dev -m socialpulse.orchestration.definitions
+uv run dagster dev -m socialpulse.orchestration.definitions   # UI at http://localhost:3000
+# Needs dbt_packages (dbt deps) first; dagster dev re-runs `dbt parse` itself. Tests and CI need
+# the manifest: `uv run dbt parse --project-dir ... --profiles-dir ...` after `dbt deps`.
+# Set DAGSTER_HOME (e.g. ./.dagster) to keep run history between restarts.
+# Headless: uv run dagster asset materialize -m socialpulse.orchestration.definitions \
+#   --select 'group:bronze' --partition $(date -u +%F)   # then --select 'group:silver or group:gold'
 uv run streamlit run src/socialpulse/app/main.py
 docker compose up -d                      # full local stack
 terraform -chdir=infra/terraform fmt -check && terraform -chdir=infra/terraform validate

@@ -56,7 +56,7 @@ def _gcs_filesystem() -> AbstractFileSystem:
     return gcsfs.GCSFileSystem()
 
 
-def _uri_to_local_path(uri: str) -> Path:
+def uri_to_local_path(uri: str) -> Path:
     if not uri.startswith("file://"):
         return Path(uri)
     rest = unquote(uri.removeprefix("file://"))
@@ -98,7 +98,7 @@ def write_partition(
             df.write_parquet(handle, compression=PARQUET_COMPRESSION)
         return uri
 
-    target = _uri_to_local_path(uri)
+    target = uri_to_local_path(uri)
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(
         dir=target.parent,
@@ -132,7 +132,7 @@ def read_partition(
         except FileNotFoundError:
             return None
 
-    target = _uri_to_local_path(uri)
+    target = uri_to_local_path(uri)
     if not target.exists():
         return None
     return pl.read_parquet(target)

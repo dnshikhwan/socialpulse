@@ -30,8 +30,10 @@ warehouse/dbt_socialpulse/dbt_packages/
 warehouse/dbt_socialpulse/logs/
 warehouse/dbt_socialpulse/.user.yml
 
-# Dagster
+# Dagster (DAGSTER_HOME: run history, logs, schedules state)
 .dagster_home/
+.dagster/
+.tmp_dagster_home_*/
 tmp*/
 
 # Terraform
